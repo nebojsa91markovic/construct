@@ -40,7 +40,7 @@ enum ThingPageText {
         "\(item.tool) · \(item.count == 1 ? "once" : "\(item.count) times")"
     }
 
-    /// The state of a question: its answer follows it when there is one.
+    /// Whether a question is still open or has an answer; the screen draws the answer itself.
     static func question(_ item: PageQuestion) -> String {
         item.answer.isEmpty ? "Open" : "Answered"
     }
