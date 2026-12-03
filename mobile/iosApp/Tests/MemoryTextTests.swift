@@ -55,7 +55,7 @@ final class MemoryLayoutTests: XCTestCase {
     private func state(loading: Bool = false, facts: [MemoryFact] = [], failure: String? = nil,
                        nothingLearned: Bool = false) -> MemoryState {
         MemoryState(loading: loading, facts: facts, failure: failure, space: .work, tabs: [], kind: nil, search: "",
-                    rows: [], nothingLearned: nothingLearned)
+                    rows: [], nothingLearned: nothingLearned, page: nil)
     }
 
     func testTheFirstReadShowsProgressUntilItAnswers() {
