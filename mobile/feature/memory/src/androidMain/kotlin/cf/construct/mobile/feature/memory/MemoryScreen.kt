@@ -1,5 +1,6 @@
 package cf.construct.mobile.feature.memory
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,14 @@ fun MemoryScreen(
     onKind: (String) -> Unit,
     onSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: (String) -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
+    val page = state.page
+    if (page != null) {
+        ThingPageScreen(page, onOpen, onBack, modifier)
+        return
+    }
     Column(modifier.fillMaxSize()) {
         if (state.failure != null) {
             Row(
@@ -66,7 +74,7 @@ fun MemoryScreen(
             }
 
             else -> {
-                Content(state, onSpace, onKind, onSearch)
+                Content(state, onSpace, onKind, onSearch, onOpen)
             }
         }
     }
@@ -78,6 +86,7 @@ private fun Content(
     onSpace: (MemorySpace) -> Unit,
     onKind: (String) -> Unit,
     onSearch: (String) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
     SingleChoiceSegmentedButtonRow(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.L.dp, vertical = Spacing.S.dp),
@@ -122,7 +131,7 @@ private fun Content(
     }
     LazyColumn(Modifier.fillMaxSize()) {
         items(state.rows, key = { it.id }) { row ->
-            ThingRow(row)
+            ThingRow(row, onOpen)
             HorizontalDivider()
         }
     }
@@ -136,9 +145,15 @@ private fun Message(text: String) {
 }
 
 @Composable
-private fun ThingRow(row: MemoryRow) {
+private fun ThingRow(
+    row: MemoryRow,
+    onOpen: (String) -> Unit,
+) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = Spacing.L.dp, vertical = Spacing.M.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(row.id) }
+            .padding(horizontal = Spacing.L.dp, vertical = Spacing.M.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.XS.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.S.dp)) {

@@ -146,8 +146,12 @@ class MainActivity : ComponentActivity() {
                     ) { page, openComputer ->
                         when (page) {
                             Page.Memory -> {
+                                // Back closes a thing's page before it leaves the Memory page.
+                                BackHandler(enabled = state.page != null) { memory.holder.back() }
                                 MemoryScreen(
                                     state,
+                                    onOpen = memory.holder::openThing,
+                                    onBack = { memory.holder.back() },
                                     onRefresh = memory.holder::refresh,
                                     onSpace = memory.holder::chooseSpace,
                                     onKind = memory.holder::chooseKind,

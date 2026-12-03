@@ -67,4 +67,6 @@ data class MemoryState(
     val rows: List<MemoryRow> = emptyList(),
     /** Whether the copy was read without a failure and holds no thing at all: nothing is learned yet. */
     val nothingLearned: Boolean = false,
+    /** The page of the thing the person opened, or null for the list. Read-only: it has no Forget and no edit. */
+    val page: ThingPage? = null,
 )

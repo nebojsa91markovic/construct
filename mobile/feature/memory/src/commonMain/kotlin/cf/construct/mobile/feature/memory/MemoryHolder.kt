@@ -3,6 +3,9 @@ package cf.construct.mobile.feature.memory
 import cf.construct.mobile.core.construct.Construct
 import cf.construct.mobile.core.database.SyncRecord
 import cf.construct.mobile.core.model.MemoryFact
+import cf.construct.mobile.core.model.MemoryFacts
+import cf.construct.mobile.core.model.MemoryLearned
+import cf.construct.mobile.core.model.MemoryLink
 import cf.construct.mobile.core.model.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,6 +61,11 @@ class MemoryHolder(
     private var failure: String? = null
     private var facts: List<MemoryFact> = emptyList()
     private var book = Book(emptyList())
+    private var links: List<MemoryLink> = emptyList()
+    private var learned: List<MemoryLearned> = emptyList()
+
+    /** The ids of the open pages, the newest last. */
+    private var pages: List<String> = emptyList()
     private var space = MemorySpace.WORK
     private var chosenKind: String? = null
     private var searchText = ""
@@ -89,6 +97,8 @@ class MemoryHolder(
                             zone = zoneOf(remembered()?.zone)
                             facts = read.value.facts
                             book = Book(facts)
+                            links = read.value.links
+                            learned = read.value.learned
                             failure = null
                             openOnTheSpaceWithThings()
                         }
@@ -145,7 +155,28 @@ class MemoryHolder(
             null
         }
 
+    /** Opens the page of the thing [id]; from a page it opens one over it. An id that is no thing is ignored. */
+    fun openThing(id: String) {
+        if (book.things.none { it.factId == id } || pages.lastOrNull() == id) return
+        pages = pages + id
+        publish()
+    }
+
+    /** Goes back one page, to the list from the first. Does nothing when no page is open. */
+    fun back() {
+        if (pages.isEmpty()) return
+        pages = pages.dropLast(1)
+        publish()
+    }
+
     private fun publish() {
+        // A page whose thing is gone (forgotten on the computer) closes; the other open pages stay.
+        pages = pages.filter { id -> book.things.any { it.factId == id } }
+        val page =
+            pages.lastOrNull()?.let { id ->
+                val thing = book.things.first { it.factId == id }
+                thingPage(thing, MemoryFacts(facts, null, links, learned), now(), zone)
+            }
         val tabs = book.tabs(space)
         // A chosen tab that is gone (its last thing was forgotten) gives way to the first one.
         val kind = tabs.firstOrNull { it.kind == chosenKind }?.kind ?: tabs.firstOrNull()?.kind
@@ -167,6 +198,7 @@ class MemoryHolder(
                 search = searchText,
                 rows = rows,
                 nothingLearned = !loading && failure == null && book.things.isEmpty(),
+                page = page,
             )
     }
 }

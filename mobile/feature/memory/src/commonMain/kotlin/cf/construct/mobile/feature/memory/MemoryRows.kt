@@ -5,9 +5,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlin.time.Instant
 
 /**
@@ -29,7 +26,7 @@ internal val tabKinds: Map<MemorySpace, List<String>> =
 private val thingKinds: Set<String> = tabKinds.getValue(MemorySpace.WORK).toSet()
 
 /** A day is due soon when it falls today or in the next two days. */
-private const val DUE_SOON_DAYS = 2
+internal const val DUE_SOON = 2
 private const val MINUTES_PER_HOUR = 60
 private const val HOURS_PER_DAY = 24
 private const val DAYS_PER_WEEK = 7
@@ -47,11 +44,7 @@ internal fun MemoryFact.spaceOfThing(): MemorySpace =
         MemorySpace.WORK
     }
 
-private fun MemoryFact.text(key: String): String {
-    val field = (value as? JsonObject)?.get(key) as? JsonPrimitive
-    // A JSON null has the content "null": it is no text.
-    return field?.takeIf { it.isString }?.content ?: field?.content?.takeIf { it != "null" }.orEmpty()
-}
+private fun MemoryFact.text(key: String): String = fields().text(key)
 
 /** The things of the copy that a tab can list, with the things each one owns. */
 internal class Book(
@@ -106,10 +99,8 @@ internal class Book(
     ): MemoryNext? {
         val open =
             entries
-                .filter {
-                    it.entityKind == "commitment" &&
-                        ((it.value as? JsonObject)?.get("done") as? JsonPrimitive)?.booleanOrNull != true
-                }.mapNotNull { fact ->
+                .filter { it.entityKind == "commitment" && !it.isDone() }
+                .mapNotNull { fact ->
                     val text = fact.text("text").ifEmpty { fact.text("title") }
                     if (text.isEmpty()) null else text to day(fact.text("due"))
                 }
@@ -117,21 +108,11 @@ internal class Book(
         val first = open.minWithOrNull(compareBy(nullsLast()) { it.second }) ?: return null
         val due = first.second
         val days = due?.let { today.daysUntil(it) }
-        val tone =
-            when {
-                days == null -> null
-                days < 0 -> DueTone.OVERDUE
-                days <= DUE_SOON_DAYS -> DueTone.SOON
-                else -> DueTone.LATER
-            }
-        return MemoryNext(first.first, due?.toString(), tone, days)
+        return MemoryNext(first.first, due?.toString(), toneOf(days, done = false), days)
     }
 }
 
 private fun parse(time: String): Instant? = runCatching { Instant.parse(time) }.getOrNull()
-
-/** A day written `YYYY-MM-DD`; null for anything else, a day that does not exist included. */
-private fun day(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
 
 /** How long ago [time] was, in the steps of the computer's page. */
 internal fun ago(
