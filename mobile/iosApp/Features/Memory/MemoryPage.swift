@@ -21,6 +21,8 @@ struct MemoryActions {
     let chooseSpace: (MemorySpace) -> Void
     let chooseKind: (String) -> Void
     let search: (String) -> Void
+    let open: (String) -> Void
+    let back: () -> Void
 }
 
 /// Owns the holder and the scope its reads run in, and closes the scope with the page.
@@ -40,7 +42,9 @@ final class MemoryModel: ObservableObject {
             refresh: holder.refresh,
             chooseSpace: holder.chooseSpace,
             chooseKind: holder.chooseKind,
-            search: holder.search
+            search: holder.search,
+            open: holder.openThing,
+            back: holder.back
         )
     }
 

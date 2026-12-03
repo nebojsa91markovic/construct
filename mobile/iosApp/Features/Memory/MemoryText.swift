@@ -55,21 +55,25 @@ enum MemoryText {
         let days = next.dueInDays?.intValue ?? 0
         // Today is the due day less the days between them; the year of today decides whether the year is shown.
         let todayYear = parse(due).flatMap { zone.date(byAdding: .day, value: -days, to: $0) }
-            .map { zone.component(.year, from: $0) }
-        let words = day(due, withYear: parse(due).map { zone.component(.year, from: $0) != todayYear } ?? false)
-        let mark: String
-        if next.tone == .overdue {
-            mark = "Overdue · was due \(words)"
+            .map { zone.component(.year, from: $0) } ?? 0
+        return "\(next.text) · \(dueMark(due: due, days: days, tone: next.tone, todayYear: todayYear))"
+    }
+
+    /// How a due day stands, in words: "Overdue · was due 23 Nov", "Due today", "Due in 2 days · 12 Jan", "Due 3 Feb".
+    /// A day of a year other than [todayYear] is written with its year.
+    static func dueMark(due: String, days: Int, tone: DueTone?, todayYear: Int) -> String {
+        let year = parse(due).map { zone.component(.year, from: $0) != todayYear } ?? false
+        let words = day(due, withYear: year)
+        if tone == .overdue {
+            return "Overdue · was due \(words)"
         } else if days == 0 {
-            mark = "Due today"
+            return "Due today"
         } else if days == 1 {
-            mark = "Due tomorrow"
-        } else if next.tone == .soon {
-            mark = "Due in \(days) days · \(words)"
-        } else {
-            mark = "Due \(words)"
+            return "Due tomorrow"
+        } else if tone == .soon {
+            return "Due in \(days) days · \(words)"
         }
-        return "\(next.text) · \(mark)"
+        return "Due \(words)"
     }
 
     /// A `YYYY-MM-DD` day as "23 Nov" or "23 Nov 2025"; text that is no day stays as it is.

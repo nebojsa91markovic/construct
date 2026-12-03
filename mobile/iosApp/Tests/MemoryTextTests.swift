@@ -70,4 +70,60 @@ final class MemoryLayoutTests: XCTestCase {
     func testACopyWithNothingInItSaysNothingIsLearned() {
         XCTAssertEqual(MemoryContent.layout(for: state(nothingLearned: true)), .nothingLearned)
     }
+
+    func testAnOpenThingTakesThePlaceOfTheListWhateverTheListIsDoing() {
+        let thing = ThingPage(
+            id: "p", kind: "project", space: .work, name: "Launch", status: "", summary: "", overdue: 0, dueSoon: 0,
+            changed: nil, todayYear: 2026, rows: [], actions: [], promises: [], followUps: [], decisions: [],
+            questions: [], metrics: [], working: [], related: [], learnedFrom: []
+        )
+        let open = MemoryState(loading: true, facts: [], failure: "no", space: .work, tabs: [], kind: nil, search: "",
+                               rows: [], nothingLearned: false, page: thing)
+        XCTAssertEqual(MemoryContent.layout(for: open), .thing(thing))
+    }
+}
+
+/// How a thing's page words its marks, counts, kinds and sources.
+final class ThingPageTextTests: XCTestCase {
+    private func item(done: Bool = false, due: String? = nil, tone: DueTone? = nil, days: Int32 = 0) -> PageCommitment {
+        PageCommitment(
+            id: "a", kind: .action, text: "Send it", due: due, tone: tone,
+            dueInDays: due == nil ? nil : KotlinInt(int: days), done: done
+        )
+    }
+
+    func testADoneItemIsMarkedDoneAndAnItemWithNoDayHasNoMark() {
+        XCTAssertEqual(ThingPageText.mark(item(done: true, due: "2026-01-08", tone: nil), todayYear: 2026), "Done")
+        XCTAssertNil(ThingPageText.mark(item(), todayYear: 2026))
+    }
+
+    func testAnOpenItemIsMarkedByItsDueDay() {
+        XCTAssertEqual(
+            ThingPageText.mark(item(due: "2026-01-08", tone: .overdue, days: -2), todayYear: 2026),
+            "Overdue, was due 8 Jan"
+        )
+        XCTAssertEqual(
+            ThingPageText.mark(item(due: "2025-12-30", tone: .overdue, days: -11), todayYear: 2026),
+            "Overdue, was due 30 Dec 2025"
+        )
+        XCTAssertEqual(ThingPageText.mark(item(due: "2026-01-12", tone: .soon, days: 2), todayYear: 2026),
+                       "Due in 2 days, 12 Jan")
+    }
+
+    func testTheCountsOfWhatIsOverdueAndSoon() {
+        XCTAssertEqual(ThingPageText.dueCounts(overdue: 2, dueSoon: 1), "2 overdue · 1 due soon")
+        XCTAssertEqual(ThingPageText.dueCounts(overdue: 0, dueSoon: 3), "3 due soon")
+        XCTAssertNil(ThingPageText.dueCounts(overdue: 0, dueSoon: 0))
+    }
+
+    func testAPersonIsAColleagueAtWork() {
+        XCTAssertEqual(ThingPageText.kind("person", space: .work), "Colleague")
+        XCTAssertEqual(ThingPageText.kind("person", space: .personal), "Person")
+        XCTAssertEqual(ThingPageText.kind("project", space: .work), "Project")
+    }
+
+    func testWhereItWasLearned() {
+        XCTAssertEqual(ThingPageText.learned(PageLearned(tool: "editor", count: 1)), "editor · once")
+        XCTAssertEqual(ThingPageText.learned(PageLearned(tool: "editor", count: 3)), "editor · 3 times")
+    }
 }

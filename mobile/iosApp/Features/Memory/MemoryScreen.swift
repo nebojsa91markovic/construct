@@ -27,10 +27,14 @@ struct MemoryContent: View {
         case firstReadFailed
         case nothingLearned
         case page
+        /// A thing the person opened: its page takes the place of the list.
+        case thing(ThingPage)
     }
 
     static func layout(for state: MemoryState) -> Layout {
-        if state.loading && state.facts.isEmpty && state.failure == nil {
+        if let page = state.page {
+            return .thing(page)
+        } else if state.loading && state.facts.isEmpty && state.failure == nil {
             return .loading
         } else if state.failure != nil && state.facts.isEmpty {
             return .firstReadFailed
@@ -46,6 +50,7 @@ struct MemoryContent: View {
         case .firstReadFailed: SyncNoticePage { failure }
         case .nothingLearned: SyncNoticePage { message(MemoryText.nothingLearned) }
         case .page: page
+        case .thing(let thing): ThingPageScreen(page: thing, open: actions.open, back: actions.back)
         }
     }
 
@@ -121,7 +126,8 @@ struct MemoryContent: View {
             message(MemoryText.noMatch(state.search))
         } else {
             List(state.rows, id: \.id) { row in
-                MemoryRowView(row: row)
+                Button { actions.open(row.id) } label: { MemoryRowView(row: row) }
+                    .buttonStyle(.plain)
                     .listRowBackground(ConstructTheme.color(.surface))
             }
             .listStyle(.plain)
