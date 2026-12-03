@@ -56,12 +56,13 @@ impl Kind {
         }
     }
 
-    /// The activity the Time tracker gives the time of an upload of this kind.
+    /// The activity the Time tracker gives the time of an upload of this kind; none for a chat or
+    /// an e-mail, whose time counts as not classified.
     #[must_use]
     pub fn activity(self) -> &'static str {
         match self {
             Self::Transcript => super::tasks::MEETINGS,
-            Self::Chat | Self::Email => super::tasks::NO_ACTIVITY,
+            Self::Chat | Self::Email => "",
         }
     }
 

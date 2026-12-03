@@ -208,7 +208,7 @@
         },
         {
           "name": "Meetings",
-          "definition": "A meeting with no more specific activity above. For example: attend or run a meeting; write meeting notes; follow up on actions."
+          "definition": "A meeting with no more specific activity in the list. For example: attend or run a meeting; write meeting notes; follow up on actions."
         }
       ]
     },
@@ -246,7 +246,7 @@
         },
         {
           "name": "Other",
-          "definition": "Work that fits no activity above. For example: travel; admin."
+          "definition": "Work that fits no other activity in the list. For example: travel; admin."
         }
       ]
     }

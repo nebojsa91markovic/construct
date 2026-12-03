@@ -192,12 +192,22 @@ impl Findings {
         &self.tasks
     }
 
-    /// These findings with the tasks of `labels` added for the sessions they do not name already:
-    /// what the setup labelled stays as it is.
+    /// These findings with the tasks of `labels` for the sessions they do not name already, and for
+    /// those whose tasks hold an activity the list does not ([`super::tasks::is_stale`]): the
+    /// labeller asks about those again. What the setup labelled otherwise stays as it is.
     #[must_use]
     pub fn with_labels(mut self, labels: super::tasks::Tasks) -> Self {
         for (key, list) in labels {
-            self.tasks.entry(key).or_insert(list);
+            match self.tasks.entry(key) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(list);
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    if super::tasks::is_stale(entry.get()) {
+                        entry.insert(list);
+                    }
+                }
+            }
         }
         self
     }
@@ -462,6 +472,30 @@ mod tests {
         ],
         "groupings": [{"name": "work", "projects": ["PLAT", "BLOG"]}]
     }"#;
+
+    #[test]
+    fn a_label_fills_a_session_the_setup_left_out_and_replaces_a_dead_setup_label_only() {
+        let found = parse(
+            r#"{"tasks": [
+                {"tool": "claude", "session": "live", "name": "Size the market", "activity": "Market analysis"},
+                {"tool": "claude", "session": "dead", "name": "Plan it", "activity": "Planning"}
+            ]}"#,
+        );
+        let labels = crate::activity::tasks::parse(&serde_json::json!({ "tasks": [
+            {"tool": "claude", "session": "live", "name": "Other", "activity": "Development"},
+            {"tool": "claude", "session": "dead", "name": "Plan the quarter", "activity": "Roadmap planning"},
+            {"tool": "claude", "session": "new", "name": "Fix login", "activity": "Development"}
+        ]}));
+        let merged = found.with_labels(labels);
+        let name = |session: &str| {
+            merged.tasks()[&("claude".to_owned(), session.to_owned())][0]
+                .name
+                .clone()
+        };
+        assert_eq!(name("live"), "Size the market");
+        assert_eq!(name("dead"), "Plan the quarter");
+        assert_eq!(name("new"), "Fix login");
+    }
 
     #[test]
     fn a_forgotten_activity_leaves_its_tasks_and_a_later_session_keeps_it() {

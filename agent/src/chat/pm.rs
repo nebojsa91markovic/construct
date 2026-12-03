@@ -223,7 +223,10 @@ impl ChatTool for UploadWork {
             "Added a {} of {}: {minutes} min of {}. The text is kept on this computer only.",
             kind.name(),
             a.date.trim(),
-            kind.activity()
+            match kind.activity() {
+                "" => crate::activity::tasks::NO_ACTIVITY,
+                activity => activity,
+            }
         ))
     }
 }

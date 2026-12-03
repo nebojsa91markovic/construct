@@ -738,8 +738,11 @@ fn an_answer_keeps_every_task_also_several_of_one_activity() {
     );
 }
 
+/// A file of the labels from before the list had versions: one answer in the window, one older.
+const EARLIER_LABELS: &str = r#"{"tasks":[{"tool":"claude-code","session":"old","name":"Old plan","activity":"Planning"},{"tool":"claude-code","session":"mine","name":"Old review","activity":"Planning"}],"sessions":[{"tool":"claude-code","session":"old","last":"2026-09-01T09:00:00Z"},{"tool":"claude-code","session":"mine","last":"2026-11-10T09:00:00Z"}]}"#;
+
 #[tokio::test]
-async fn labels_made_under_an_earlier_list_are_made_again_for_the_last_days_the_setups_too() {
+async fn answers_under_an_earlier_list_and_dead_setup_labels_are_asked_again_in_the_window() {
     let mut rig = Rig::new();
     rig.say(
         "old",
@@ -754,28 +757,25 @@ async fn labels_made_under_an_earlier_list_are_made_again_for_the_last_days_the_
         "the weekly review",
     );
     rig.say(
-        "setup",
+        "dead",
         "2026-11-10T10:00:00Z",
         Author::Person,
         "the competitors",
     );
-    rig.workspace
-        .write(
-            "findings.json",
-            r#"{"trackers":[{"name":"YouTrack"}],"tasks":[{"tool":"claude-code","session":"setup","name":"Rivals","activity":"Planning"}]}"#,
-        )
-        .unwrap();
-    // A file of the labels with no version was made under the first list.
-    rig.workspace
-        .write(
-            LABELS_FILE,
-            r#"{"tasks":[{"tool":"claude-code","session":"old","name":"Old plan","activity":"Planning"},{"tool":"claude-code","session":"mine","name":"Old review","activity":"Planning"}],"sessions":[{"tool":"claude-code","session":"old","last":"2026-09-01T09:00:00Z"},{"tool":"claude-code","session":"mine","last":"2026-11-10T09:00:00Z"}]}"#,
-        )
-        .unwrap();
+    rig.say(
+        "live",
+        "2026-11-10T11:00:00Z",
+        Author::Person,
+        "the competitors",
+    );
+    let findings = r#"{"trackers":[{"name":"YouTrack"}],"tasks":[{"tool":"claude-code","session":"dead","name":"Rivals","activity":"Planning"},{"tool":"claude-code","session":"live","name":"Rivals","activity":"Market analysis"}]}"#;
+    rig.workspace.write("findings.json", findings).unwrap();
+    rig.workspace.write(LABELS_FILE, EARLIER_LABELS).unwrap();
     let model = Arc::new(Fake::default());
     let outcome = rig.labeller(model.clone()).pass(now()).await;
     assert_eq!((outcome.labelled, outcome.empty), (2, 0));
-    // The sessions of the last days are asked again, the setup's too; an older one keeps its label.
+    // The earlier answer in the window and the setup's dead label are asked again; the older
+    // answer and the setup's live label are not, and the setup's file is left as it is.
     let mut got: Vec<(String, String)> = rig
         .labelled()
         .into_iter()
@@ -785,20 +785,29 @@ async fn labels_made_under_an_earlier_list_are_made_again_for_the_last_days_the_
     assert_eq!(
         got,
         [
+            ("dead".to_owned(), "Compare the rivals".to_owned()),
             ("mine".to_owned(), "Plan the weekly review".to_owned()),
             ("old".to_owned(), "Old plan".to_owned()),
-            ("setup".to_owned(), "Compare the rivals".to_owned()),
         ]
     );
-    // The setup's file keeps everything but the tasks it dropped.
-    let findings: serde_json::Value =
-        serde_json::from_str(&rig.workspace.read_whole("findings.json", 1 << 20).unwrap()).unwrap();
-    assert_eq!(findings["trackers"][0]["name"], "YouTrack");
-    assert_eq!(findings["tasks"], serde_json::json!([]));
+    assert_eq!(
+        rig.workspace.read_whole("findings.json", 1 << 20).unwrap(),
+        findings
+    );
     let labels: serde_json::Value =
         serde_json::from_str(&rig.workspace.read_whole(LABELS_FILE, 1 << 20).unwrap()).unwrap();
-    assert_eq!(labels["list"], LIST_VERSION);
-    // It happens once: the next pass, also in a new process, asks nothing.
+    let list_of = |session: &str| {
+        labels["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["session"] == session)
+            .unwrap()["list"]
+            .clone()
+    };
+    assert_eq!(list_of("mine"), LIST_VERSION);
+    assert_eq!(list_of("old"), 1);
+    // Once is enough: the next pass, also in a new process, asks nothing.
     let asked = model.users().len();
     assert_eq!(
         rig.labeller(model.clone()).pass(now()).await,
@@ -808,32 +817,87 @@ async fn labels_made_under_an_earlier_list_are_made_again_for_the_last_days_the_
 }
 
 #[tokio::test]
-async fn a_first_labels_file_is_made_under_the_current_list_and_drops_nothing() {
+async fn a_paused_collection_asks_nothing_and_the_sessions_are_asked_when_it_is_on_again() {
     let mut rig = Rig::new();
     rig.say(
-        "setup",
+        "mine",
+        "2026-11-10T09:00:00Z",
+        Author::Person,
+        "the weekly review",
+    );
+    rig.say(
+        "dead",
         "2026-11-10T10:00:00Z",
         Author::Person,
         "the competitors",
     );
+    // No file of the labels yet, and the setup's label is dead.
     rig.workspace
         .write(
             "findings.json",
-            r#"{"tasks":[{"tool":"claude-code","session":"setup","name":"Rivals","activity":"Market analysis"}]}"#,
+            r#"{"tasks":[{"tool":"claude-code","session":"dead","name":"Rivals","activity":"Communication"}]}"#,
         )
         .unwrap();
+    rig.workspace.write(LABELS_FILE, EARLIER_LABELS).unwrap();
+    rig.settings
+        .apply(Update::parse(r#"{"collection":{"enabled":false}}"#).unwrap())
+        .unwrap();
     let model = Arc::new(Fake::default());
+    let mut labeller = rig.labeller(model.clone());
+    assert_eq!(labeller.pass(now()).await, Outcome::default());
+    assert!(model.users().is_empty());
+    rig.settings
+        .apply(Update::parse(r#"{"collection":{"enabled":true}}"#).unwrap())
+        .unwrap();
+    assert_eq!(labeller.pass(now()).await.labelled, 2);
+}
+
+#[tokio::test]
+async fn an_answer_under_this_list_is_kept_even_with_no_activity_of_it() {
+    let mut rig = Rig::new();
+    rig.say(
+        "mine",
+        "2026-11-10T09:00:00Z",
+        Author::Person,
+        "the weekly review",
+    );
+    let model = Arc::new(Fake::default());
+    model.answers(Answer::Text(
+        r#"[{"name":"Plan the weekly review","activity":"Planning"}]"#.to_owned(),
+    ));
+    assert_eq!(rig.labeller(model.clone()).pass(now()).await.labelled, 1);
     assert_eq!(
         rig.labeller(model.clone()).pass(now()).await,
         Outcome::default()
     );
-    assert!(model.users().is_empty());
-    assert!(
-        rig.workspace
-            .read_whole("findings.json", 1 << 20)
-            .unwrap()
-            .contains("Rivals")
+    assert_eq!(model.users().len(), 1);
+}
+
+#[tokio::test]
+async fn a_dead_setup_label_with_no_labels_file_is_asked_and_a_live_one_is_not() {
+    let mut rig = Rig::new();
+    rig.say(
+        "dead",
+        "2026-11-10T10:00:00Z",
+        Author::Person,
+        "the competitors",
     );
+    rig.say(
+        "live",
+        "2026-11-10T11:00:00Z",
+        Author::Person,
+        "the weekly review",
+    );
+    rig.workspace
+        .write(
+            "findings.json",
+            r#"{"tasks":[{"tool":"claude-code","session":"dead","name":"Rivals","activity":"Documentation"},{"tool":"claude-code","session":"live","name":"Plan","activity":"Roadmap planning"}]}"#,
+        )
+        .unwrap();
+    let model = Arc::new(Fake::default());
+    assert_eq!(rig.labeller(model.clone()).pass(now()).await.labelled, 1);
+    assert_eq!(model.users().len(), 1);
+    assert!(model.users()[0].contains("competitors"));
 }
 
 #[test]

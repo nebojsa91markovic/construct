@@ -6,8 +6,9 @@
 //! the `findings.json` of the setup. A session the setup labelled is not asked again, and nor is
 //! one the model has answered for: a session is labelled once, as it was when it had been quiet
 //! for [`QUIET_MINUTES`], and a later turn does not ask again. When the list of activities or the
-//! rules of the labels change ([`LIST_VERSION`]), the labels of the last [`DAYS`] days, the setup's
-//! too, are dropped once, and the passes make them again.
+//! rules of the labels change ([`LIST_VERSION`]), a session of the last [`DAYS`] days is asked
+//! again when the model answered for it under an earlier list, or when the setup's label has an
+//! activity the list no longer holds; the new answer replaces the old label.
 //!
 //! The instruction is the one the setup gives for the labels; the session is an excerpt of the
 //! person's own turns ([`crate::session_files::excerpt`]). A session that ran unattended, with no
@@ -46,9 +47,9 @@ pub const MAX_FAILURES: u32 = 3;
 
 /// How far back the sessions are taken, in days.
 pub const DAYS: i64 = 30;
-/// The version of the list of activities and the rules the labels follow. Change it when they
-/// change: the labels of the last [`DAYS`] days are then made again. A file of the labels with no
-/// version was made under the first.
+/// The version of the list of activities and the rules the labels follow, kept with each answer.
+/// Change it when they change: the sessions of the last [`DAYS`] days answered for under an
+/// earlier one are then asked again. An answer with no version was made under the first.
 pub const LIST_VERSION: u64 = 2;
 /// How long a session is quiet before it is labelled, so it is not labelled half done.
 const QUIET_MINUTES: i64 = 10;
@@ -217,12 +218,16 @@ fn before(now: OffsetDateTime, back: time::Duration) -> Option<String> {
 type Key = (String, String);
 
 /// What `labels.json` holds: the tasks, and for every session the model has answered for the time
-/// of its last record, so the oldest can be dropped when the file is too long.
+/// of its last record, so the oldest can be dropped when the file is too long, and the
+/// [`LIST_VERSION`] it was answered under.
 #[derive(Default)]
 struct State {
     tasks: Tasks,
-    answered: BTreeMap<Key, String>,
-    /// The [`LIST_VERSION`] the labels were made under.
+    answered: BTreeMap<Key, Answered>,
+}
+
+struct Answered {
+    last: String,
     list: u64,
 }
 
@@ -240,14 +245,16 @@ impl State {
                         e.get("tool")?.as_str()?.to_owned(),
                         e.get("session")?.as_str()?.to_owned(),
                     ),
-                    e.get("last")?.as_str()?.to_owned(),
+                    Answered {
+                        last: e.get("last")?.as_str()?.to_owned(),
+                        list: e.get("list").and_then(Value::as_u64).unwrap_or(1),
+                    },
                 ))
             })
             .collect();
         Self {
             tasks: tasks::parse(&root),
             answered,
-            list: root.get("list").and_then(Value::as_u64).unwrap_or(1),
         }
     }
 
@@ -260,7 +267,7 @@ impl State {
             .keys()
             .filter(|key| Some(*key) != keep)
             .collect();
-        order.sort_by(|a, b| compare_times(&self.answered[*a], &self.answered[*b]));
+        order.sort_by(|a, b| compare_times(&self.answered[*a].last, &self.answered[*b].last));
         let mut dropped = 0;
         loop {
             let gone: BTreeSet<&Key> = order[..dropped].iter().copied().collect();
@@ -280,12 +287,12 @@ impl State {
                 .answered
                 .iter()
                 .filter(|(key, _)| !gone.contains(key))
-                .map(|((tool, session), last)| {
-                    json!({ "tool": tool, "session": session, "last": last })
+                .map(|((tool, session), answered)| {
+                    json!({ "tool": tool, "session": session, "last": answered.last,
+                            "list": answered.list })
                 })
                 .collect();
-            let text =
-                json!({ "list": self.list, "tasks": entries, "sessions": sessions }).to_string();
+            let text = json!({ "tasks": entries, "sessions": sessions }).to_string();
             if text.len() <= max || dropped >= order.len() {
                 return text;
             }
@@ -370,8 +377,14 @@ impl Labeller {
     /// be read as findings, since then it is not known what the setup labelled.
     fn setup_labelled(&self) -> Option<BTreeSet<Key>> {
         match self.workspace.read_whole(FINDINGS_FILE, MAX_BYTES) {
-            Ok(text) => super::findings::Findings::try_parse(&text)
-                .map(|found| found.tasks().keys().cloned().collect()),
+            Ok(text) => super::findings::Findings::try_parse(&text).map(|found| {
+                found
+                    .tasks()
+                    .iter()
+                    .filter(|(_, list)| !tasks::is_stale(list))
+                    .map(|(key, _)| key.clone())
+                    .collect()
+            }),
             Err(Error::NotFound) => Some(BTreeSet::new()),
             Err(_) => None,
         }
@@ -401,85 +414,10 @@ impl Labeller {
         }
     }
 
-    /// What `labels.json` holds, or nothing when it is missing or cannot be read; nothing is made
-    /// under an earlier list then.
+    /// What `labels.json` holds, or nothing when it is missing or cannot be read.
     fn read_state(&self) -> State {
-        match self.workspace.read_whole(LABELS_FILE, MAX_BYTES) {
-            Ok(text) => State::parse(&text),
-            Err(_) => State {
-                list: LIST_VERSION,
-                ..State::default()
-            },
-        }
-    }
-
-    /// Drops the labels of the sessions of the last [`DAYS`] days that were made under an earlier
-    /// [`LIST_VERSION`], from `labels.json` and from the `tasks` of `findings.json`, so the passes
-    /// ask about them again. A source that is off keeps its labels, since it is not asked again. Answers the sessions dropped, or `None` when a file could not be
-    /// written: the next pass tries again.
-    fn relabel(&mut self, state: &mut State, cutoff: &str) -> Option<BTreeSet<Key>> {
-        let mut recent = BTreeSet::new();
-        for source in TOOLS {
-            if !self.settings.collects(source) {
-                continue;
-            }
-            let Ok(listed) = self.sink.list_sessions(source) else {
-                continue;
-            };
-            recent.extend(
-                listed
-                    .into_iter()
-                    .filter(|info| compare_times(&info.last_time, cutoff).is_ge())
-                    .map(|info| (source.to_owned(), info.session)),
-            );
-        }
-        if !self.drop_setup_tasks(&recent) {
-            return None;
-        }
-        state.tasks.retain(|key, _| !recent.contains(key));
-        state.answered.retain(|key, _| !recent.contains(key));
-        self.answered.retain(|key| !recent.contains(key));
-        state.list = LIST_VERSION;
-        self.workspace
-            .write(LABELS_FILE, &state.text(self.max_bytes, None))
-            .ok()?;
-        if let Some(feed) = &self.feed {
-            feed.findings_changed();
-        }
-        Some(recent)
-    }
-
-    /// Takes the tasks of the `sessions` out of `findings.json` and keeps the rest of it as it is;
-    /// `false` when the file is there and cannot be read or written.
-    fn drop_setup_tasks(&self, sessions: &BTreeSet<Key>) -> bool {
-        let text = match self.workspace.read_whole(FINDINGS_FILE, MAX_BYTES) {
-            Ok(text) => text,
-            Err(Error::NotFound) => return true,
-            Err(_) => return false,
-        };
-        let Ok(mut root) = serde_json::from_str::<Value>(&text) else {
-            return false;
-        };
-        let Some(list) = root.get_mut("tasks").and_then(Value::as_array_mut) else {
-            return true;
-        };
-        let before = list.len();
-        list.retain(|task| {
-            match (
-                task.get("tool").and_then(Value::as_str),
-                task.get("session").and_then(Value::as_str),
-            ) {
-                (Some(tool), Some(session)) => {
-                    !sessions.contains(&(tool.to_owned(), session.to_owned()))
-                }
-                _ => true,
-            }
-        });
-        list.len() == before
-            || self
-                .workspace
-                .write(FINDINGS_FILE, &root.to_string())
-                .is_ok()
+        let text = self.workspace.read_whole(LABELS_FILE, MAX_BYTES);
+        State::parse(&text.unwrap_or_default())
     }
 
     /// Whether the session is answered for, or left alone.
@@ -490,11 +428,20 @@ impl Labeller {
     /// Keeps the answer for `key` (no tasks when `found` is empty) and saves the file; `false`
     /// when it could not be saved.
     fn record(&mut self, state: &mut State, key: &Key, last: &str, found: Vec<Task>) -> bool {
-        if !found.is_empty() {
+        if found.is_empty() {
+            // An answer under a later list replaces the earlier one, also with nothing.
+            state.tasks.remove(key);
+        } else {
             state.tasks.insert(key.clone(), found);
         }
         self.answered.insert(key.clone());
-        state.answered.insert(key.clone(), last.to_owned());
+        state.answered.insert(
+            key.clone(),
+            Answered {
+                last: last.to_owned(),
+                list: LIST_VERSION,
+            },
+        );
         let saved = self.save(state, key);
         if !saved {
             // Counts only: the file is the person's and so is the text in it.
@@ -552,18 +499,19 @@ impl Labeller {
         ) else {
             return outcome;
         };
-        let Some(mut setup) = self.setup_labelled() else {
+        let Some(setup) = self.setup_labelled() else {
             return outcome;
         };
         let mut state = self.read_state();
-        if state.list != LIST_VERSION {
-            let Some(dropped) = self.relabel(&mut state, &cutoff) else {
-                return outcome;
-            };
-            setup.retain(|key| !dropped.contains(key));
-        }
-        // What the file holds is remembered too, for it may drop it when it is full.
-        self.answered.extend(state.answered.keys().cloned());
+        // What the file holds is remembered too, for it may drop it when it is full; an answer
+        // under an earlier list is asked again.
+        self.answered.extend(
+            state
+                .answered
+                .iter()
+                .filter(|(_, answered)| answered.list == LIST_VERSION)
+                .map(|(key, _)| key.clone()),
+        );
         let system = system_text();
         let mut sent = 0;
         let mut refused: Vec<Key> = Vec::new();

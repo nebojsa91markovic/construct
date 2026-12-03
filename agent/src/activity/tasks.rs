@@ -86,6 +86,13 @@ pub fn activity_of(text: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Whether a session's tasks hold an activity the list does not: a label made under an earlier
+/// list, whose names left it. The labeller asks about such a session again.
+#[must_use]
+pub fn is_stale(list: &[Task]) -> bool {
+    list.iter().any(|task| task.activity.is_empty())
+}
+
 /// A name written all in small letters, with a capital first letter, so `rolos` and `Rolos` are
 /// one product. A name with a capital anywhere (`iPhone`, `ROLOS`) is the writer's own.
 fn capitalized(name: &str) -> String {

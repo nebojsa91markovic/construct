@@ -1150,9 +1150,10 @@ mod tests {
         assert_eq!(task.len(), 1);
         assert_eq!(task[0].activity, "Meetings");
         assert_eq!(
-            upload_task("upload", "email-1")[0].activity,
+            upload_task("upload", "email-1")[0].activity_key(),
             "Not classified"
         );
+        assert!(upload_task("upload", "chat-1")[0].activity.is_empty());
         assert_eq!(upload_task("upload", "chat-1")[0].name, "Uploaded chats");
         assert!(upload_task("upload", "other-1").is_empty());
         assert!(upload_task("claude", "transcript-1").is_empty());

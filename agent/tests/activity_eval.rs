@@ -13,7 +13,7 @@
 //!
 //! The model is `gpt-4.1`: the instruction asks for more than `gpt-4.1-mini` follows. The floor is
 //! a regression floor, set under the lowest of three runs of it by about the difference between
-//! runs, and not a target. A case that is `unclear` has no
+//! runs, and not a target; the runs were of the earlier list (see [`PRECISION_FLOOR`]). A case that is `unclear` has no
 //! activity of the list, and the model must mark one of its tasks `unclear`. The name of a task
 //! must be the model's own words: one that copies a stretch of the session fails the test.
 #![cfg(unix)]
@@ -28,13 +28,15 @@ use construct_agent::activity::{common, label, tasks};
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The floor of the precision over all the cases: about two labels under the lowest of three runs
-/// (0.878 to 0.917; each label is about 0.02).
+/// The floor of the precision over all the cases. Carried over from the list of 27 activities and
+/// 6 types, where it was about two labels under the lowest of three runs (0.878 to 0.917); not
+/// measured again for the list of 45.
 const PRECISION_FLOOR: f64 = 0.84;
-/// The floor of the recall: about two labels under the lowest of three runs (0.935 to 0.957).
+/// The floor of the recall, carried over as the precision's is: there two labels under the lowest
+/// of three runs (0.935 to 0.957).
 const RECALL_FLOOR: f64 = 0.90;
-/// The share of the `unclear` cases the model must mark: three of five, since the runs marked
-/// four or five.
+/// The share of the `unclear` cases the model must mark: three of five, since the runs of the
+/// earlier list marked four or five.
 const UNCLEAR_FLOOR: f64 = 0.6;
 /// The longest stretch of a session a task name may copy, in characters.
 const MAX_COPY: usize = 30;
