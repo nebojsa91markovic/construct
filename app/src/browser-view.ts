@@ -19,6 +19,8 @@ export const isBounds = (raw: unknown): raw is Bounds => {
 export interface BrowserNavigation {
   /** The address the page is on, or the one it is going to. Empty before the first one. */
   readonly address: string;
+  /** The page's own title; empty while it has none. */
+  readonly title: string;
   readonly loading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
@@ -46,6 +48,11 @@ export interface BrowserPageOptions {
   readonly onCrash?: () => void;
   /** The page closed itself (`window.close()`) at this address, and is gone. */
   readonly onClosed: (address: string) => void;
+  /**
+   * The page asked for a new window (a link with a target, `window.open`) at this web address.
+   * Without it the address opens in the same page.
+   */
+  readonly onNewWindow?: (address: string) => void;
 }
 
 /** What a view of this kind is told: no preload, no Node, a sandbox and a session of its own. */
@@ -60,6 +67,9 @@ const pagePreferences = (ses: Session): Electron.WebPreferences => ({
   safeDialogs: true,
 });
 
+// The pages of one partition share its session; the first page made in it sets it up.
+const configured = new WeakSet<Session>();
+
 /**
  * One web page of the main process, shown in a box of the app's window: the browser that the
  * Glasshouse page and the link panel are both made of. The window has no connection to the page
@@ -67,7 +77,6 @@ const pagePreferences = (ses: Session): Electron.WebPreferences => ({
  */
 export class BrowserPage {
   private view: WebContentsView | null = null;
-  private ses: Session | null = null;
   private problem: GlasshouseProblem | null = null;
   // What was last asked for: a failed or crashed load is tried again from here.
   private attempt = '';
@@ -97,6 +106,7 @@ export class BrowserPage {
     const history = contents?.navigationHistory;
     return {
       address: contents?.getURL() || this.attempt,
+      title: contents?.getTitle() ?? '',
       loading: contents?.isLoading() ?? false,
       canGoBack: history?.canGoBack() ?? false,
       canGoForward: history?.canGoForward() ?? false,
@@ -204,10 +214,11 @@ export class BrowserPage {
 
   /** The session, set up once: the permissions given, none asked for, and no download saved. */
   private session(): Session {
-    if (this.ses !== null) {
-      return this.ses;
-    }
     const ses = session.fromPartition(this.options.partition);
+    if (configured.has(ses)) {
+      return ses;
+    }
+    configured.add(ses);
     ses.setUserAgent(this.options.userAgent(ses.getUserAgent()));
     const { permissions } = this.options;
     ses.setPermissionRequestHandler((_contents, permission, callback) => {
@@ -220,7 +231,6 @@ export class BrowserPage {
       this.options.onDownload();
     });
     this.options.configureSession?.(ses);
-    this.ses = ses;
     return ses;
   }
 
@@ -236,11 +246,15 @@ export class BrowserPage {
         this.options.onChange();
       }
     };
-    // A page that asks for a new window gets it in the same page.
+    // No window of its own: a web address goes to `onNewWindow`, or opens in the same page.
     contents.setWindowOpenHandler(({ url }) => {
       const address = typedAddress(url);
       if (address !== null && current()) {
-        this.load(address);
+        if (this.options.onNewWindow === undefined) {
+          this.load(address);
+        } else {
+          this.options.onNewWindow(address);
+        }
       }
       return { action: 'deny' };
     });
@@ -301,6 +315,7 @@ export class BrowserPage {
     contents.on('did-start-loading', changed);
     contents.on('did-stop-loading', changed);
     contents.on('did-navigate-in-page', changed);
+    contents.on('page-title-updated', changed);
     contents.on('did-navigate', () => {
       if (current()) {
         this.attempt = contents.getURL();

@@ -78,6 +78,7 @@ export class StandInSession extends Emitter {
 export class StandInContents extends Emitter {
   readonly loaded: string[] = [];
   url = '';
+  title = '';
   loading = false;
   closed = false;
   windowOpen: ((details: { url: string }) => { action: string }) | null = null;
@@ -87,6 +88,7 @@ export class StandInContents extends Emitter {
     this.windowOpen = handler;
   };
   getURL = () => this.url;
+  getTitle = () => this.title;
   isLoading = () => this.loading;
   readonly navigationHistory = {
     back: 0,

@@ -49,6 +49,7 @@ const counter = page(
   `<h1>Counter</h1>
    <button id="plus" onclick="document.getElementById('n').textContent = ++window.count">+</button>
    <span id="n">0</span>
+   <a id="product" target="_blank" href="/third">product</a>
    <script>window.count = 0;</script>`,
 );
 

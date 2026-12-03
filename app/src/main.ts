@@ -52,8 +52,10 @@ import { createCopyHandler, createLinkHandler, createPaneHandler } from './exter
 import { COPY_TEXT_CHANNEL, OPEN_LINK_CHANNEL, OPEN_PANE_CHANNEL } from './external';
 import {
   CAPTURE_USER_DEFAULT,
+  GLASSHOUSE_CLOSE_TAB_CHANNEL,
   GLASSHOUSE_GO_CHANNEL,
   GLASSHOUSE_HIDE_CHANNEL,
+  GLASSHOUSE_SELECT_TAB_CHANNEL,
   GLASSHOUSE_SHOW_CHANNEL,
   GLASSHOUSE_STEP_CHANNEL,
 } from './glasshouse';
@@ -363,6 +365,12 @@ function startApp(): void {
     ipcMain.handle(GLASSHOUSE_GO_CHANNEL, (_event, address: unknown) => glasshouse.go(address));
     ipcMain.handle(GLASSHOUSE_STEP_CHANNEL, (_event, step: unknown) => {
       glasshouse.step(step);
+    });
+    ipcMain.handle(GLASSHOUSE_SELECT_TAB_CHANNEL, (_event, id: unknown) => {
+      glasshouse.selectTab(id);
+    });
+    ipcMain.handle(GLASSHOUSE_CLOSE_TAB_CHANNEL, (_event, id: unknown) => {
+      glasshouse.closeTab(id);
     });
     // A link of a chat answer opens beside the chat; the page is made by the first link, and goes
     // when the person closes the panel.

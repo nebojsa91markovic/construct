@@ -1,5 +1,5 @@
 import { Button, Input } from '@gears-frontx/ui-kit';
-import { ArrowLeft, ArrowRight, Lock, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, RotateCw, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { BlockedAction, Bounds, GlasshouseState } from '../glasshouse';
@@ -18,9 +18,53 @@ const hideGlasshouse = (): void => {
 };
 
 /**
- * A browser: an address bar with back, forward and reload, and the web page below it. The page is
- * a view of the main process that this component only gives a box to, so it keeps running while
- * another page of the app is open.
+ * The tabs, when there is more than one: each one's title, which shows it, and a button that
+ * closes it. One tab needs no row.
+ */
+function GlasshouseTabs({ state }: { readonly state: GlasshouseState | null }): ReactNode {
+  if (state === null || state.tabs.length < 2) {
+    return null;
+  }
+  return (
+    <ul id="glasshouse-tabs" className={styles.tabs} aria-label={t('Glasshouse.Tabs')}>
+      {state.tabs.map((tab) => {
+        const active = tab.id === state.activeTab;
+        const title = tab.title === '' ? t('Glasshouse.NewTab') : tab.title;
+        return (
+          <li key={tab.id} className={active ? `${styles.tab} ${styles.tabActive}` : styles.tab}>
+            <button
+              type="button"
+              className={styles.tabOpen}
+              aria-current={active ? 'true' : undefined}
+              title={title}
+              onClick={() => {
+                void window.constructAgent.selectGlasshouseTab(tab.id);
+              }}
+            >
+              {title}
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={styles.tabClose}
+              aria-label={t('Glasshouse.CloseTab', { title })}
+              icon={<X />}
+              onClick={() => {
+                void window.constructAgent.closeGlasshouseTab(tab.id);
+              }}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * A browser: tabs, an address bar with back, forward and reload, and the web page below it. Each
+ * page is a view of the main process that this component only gives a box to, so it keeps running
+ * while another tab or another page of the app is open.
  */
 export function GlasshousePage(): ReactNode {
   const [state, setState] = useState<GlasshouseState | null>(null);
@@ -60,6 +104,7 @@ export function GlasshousePage(): ReactNode {
   const empty = state !== null && state.noStartAddress && address === '' && problem === null;
   return (
     <div className={styles.page}>
+      <GlasshouseTabs state={state} />
       <form className={styles.bar} onSubmit={submit}>
         <Button
           type="button"

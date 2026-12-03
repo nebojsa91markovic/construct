@@ -79,23 +79,34 @@ function configureSession(ses: Session): void {
   });
 }
 
+/** One tab of the Glasshouse page, and its web page. */
+interface Tab {
+  readonly id: number;
+  readonly page: BrowserPage;
+  // The address of a page that closed itself: it shows as stopped until Reload or a new address.
+  closedAt: string | null;
+}
+
 /**
- * The web page of the Glasshouse page, on a `BrowserPage`: made when the page is first shown, it
- * keeps running while another page of the app is open. What restricted mode adds to `BrowserPage`:
+ * The web pages of the Glasshouse page, one per tab, each on a `BrowserPage`: made when first
+ * shown, they keep running while another tab or another page of the app is open. What restricted
+ * mode adds to `BrowserPage`, for every tab:
  * - the sandbox header on every document, so the page cannot print;
  * - the refused shortcuts (print, developer tools) and print, each said in the app's window;
  * - the clipboard, kept to the page and put back when it loses the focus;
  * - the window kept out of screenshots while the page is shown, unless the Mac's user default
  *   allows them, or a notice where it cannot be;
- * - the start address, and a page that closed itself shown as stopped, with Reload.
+ * - a page that asks for a new window gets a new tab, shown at once;
+ * - the start address in the first tab, and a page that closed itself shown as stopped, with
+ *   Reload; when other tabs are open, its tab goes instead.
  * Like the link panel's, the page gets no download, no developer tools and no permission prompt;
  * unlike it, it gets no permission at all and keeps Electron's choice of client certificate.
  */
 export class Glasshouse {
-  private readonly page: BrowserPage;
+  private readonly tabs: Tab[] = [];
+  private active: Tab;
+  private nextTabId = 1;
   private bounds: unknown = null;
-  // The address of a page that closed itself: it shows as stopped until Reload or a new address.
-  private closedAt: string | null = null;
   // The start address waits here while the notice about the screenshot shows.
   private pendingStart: string | null = null;
   private blocked: BlockedAction | null = null;
@@ -115,41 +126,24 @@ export class Glasshouse {
   ) {
     this.screenshot = screenshotModeOf(platform, captureAllowed);
     this.screen = new ScreenGuard(this.screenshot);
-    this.page = new BrowserPage(window, {
-      partition: GLASSHOUSE_PARTITION,
-      userAgent: (base) => glasshouseUserAgent(base, app.getVersion()),
-      // Camera, microphone, location, notifications and the rest are refused without a prompt.
-      permissions: new Set(),
-      refuseClientCertificates: false,
-      configureSession,
-      configurePage: (contents) => {
-        this.configurePage(contents);
-      },
-      // A download is refused; nothing is saved, and the app's window says so.
-      onDownload: () => {
-        this.refuse('download');
-      },
-      onChange: () => {
-        this.publish();
-      },
-      onCrash: () => {
-        void this.clipboard.release();
-      },
-      // A page that closed itself is not made again on its own: one that closes itself as it
-      // loads would do so for ever. It shows as stopped, and Reload makes it again.
-      onClosed: (address) => {
-        void this.clipboard.release();
-        this.closedAt = address;
-        this.publish();
-      },
-    });
+    this.active = this.addTab();
   }
 
   state(): GlasshouseState {
-    const navigation = this.page.navigation();
+    const tab = this.active;
+    const navigation = tab.page.navigation();
     return {
-      ...navigation,
-      ...(this.closedAt === null ? {} : { address: this.closedAt, problem: { kind: 'crashed' } }),
+      tabs: this.tabs.map((each) => {
+        const { title, address } = each.page.navigation();
+        return { id: each.id, title: title || (each.closedAt ?? address) };
+      }),
+      activeTab: tab.id,
+      address: navigation.address,
+      loading: navigation.loading,
+      canGoBack: navigation.canGoBack,
+      canGoForward: navigation.canGoForward,
+      problem: navigation.problem,
+      ...(tab.closedAt === null ? {} : { address: tab.closedAt, problem: { kind: 'crashed' } }),
       noStartAddress: startAddress(this.env) === null,
       screenshot: this.screenshot,
       waiting: this.pendingStart !== null,
@@ -162,10 +156,12 @@ export class Glasshouse {
     if (window === null || window.isDestroyed() || !isBounds(rawBounds)) {
       return this.state();
     }
-    if (this.closedAt === null && this.page.ensure()) {
+    const tab = this.active;
+    // Only the first tab is made here: every other one is made with the address it opens.
+    if (tab.closedAt === null && tab.page.ensure()) {
       this.start();
     }
-    this.page.show(rawBounds);
+    tab.page.show(rawBounds);
     this.bounds = rawBounds;
     this.watch(window);
     this.screen.show(window);
@@ -174,7 +170,9 @@ export class Glasshouse {
 
   hide(): void {
     this.bounds = null;
-    this.page.hide();
+    for (const tab of this.tabs) {
+      tab.page.hide();
+    }
     this.screen.hide();
     void this.clipboard.release();
   }
@@ -185,43 +183,145 @@ export class Glasshouse {
       return 'refused';
     }
     this.pendingStart = null;
-    this.reopen();
-    this.page.load(address);
+    this.reopen(this.active);
+    this.active.page.load(address);
     return 'opened';
   }
 
   step(raw: unknown): void {
-    const closedAt = this.closedAt;
+    const tab = this.active;
+    const closedAt = tab.closedAt;
     if (closedAt !== null) {
       // Only Reload brings back a page that closed itself, at its address or the start address.
       if (raw === 'reload') {
-        this.reopen();
+        this.reopen(tab);
         const address = closedAt === '' ? startAddress(this.env) : closedAt;
         if (address !== null) {
-          this.page.load(address);
+          tab.page.load(address);
         }
       }
       return;
     }
     if (raw !== 'continue') {
-      this.page.step(raw);
+      tab.page.step(raw);
       return;
     }
     const start = this.pendingStart;
     this.pendingStart = null;
-    if (start !== null && this.page.isOpen()) {
-      this.page.load(start);
+    if (start !== null && tab.page.isOpen()) {
+      tab.page.load(start);
     }
   }
 
-  /** Makes a new page for one that closed itself, in the box the page was last shown in. */
-  private reopen(): void {
-    if (this.closedAt === null) {
+  selectTab(raw: unknown): void {
+    const tab = this.tabs.find((each) => each.id === raw);
+    if (tab !== undefined) {
+      this.activate(tab);
+    }
+  }
+
+  closeTab(raw: unknown): void {
+    const tab = this.tabs.find((each) => each.id === raw);
+    if (tab === undefined || this.tabs.length === 1) {
       return;
     }
-    this.closedAt = null;
-    this.page.ensure();
-    this.page.show(this.bounds);
+    tab.page.close();
+    this.remove(tab);
+  }
+
+  /** A tab after the others, with its page; the page itself is made when it is first needed. */
+  private addTab(): Tab {
+    const tab: Tab = {
+      id: this.nextTabId,
+      closedAt: null,
+      page: new BrowserPage(this.window, {
+        partition: GLASSHOUSE_PARTITION,
+        userAgent: (base) => glasshouseUserAgent(base, app.getVersion()),
+        // Camera, microphone, location, notifications and the rest are refused without a prompt.
+        permissions: new Set(),
+        refuseClientCertificates: false,
+        configureSession,
+        configurePage: (contents) => {
+          this.configurePage(contents);
+        },
+        // A download is refused; nothing is saved, and the app's window says so.
+        onDownload: () => {
+          this.refuse('download');
+        },
+        onChange: () => {
+          this.publish();
+        },
+        onCrash: () => {
+          void this.clipboard.release();
+        },
+        onClosed: (address) => {
+          this.closed(tab, address);
+        },
+        onNewWindow: (address) => {
+          this.openTab(address);
+        },
+      }),
+    };
+    this.nextTabId += 1;
+    this.tabs.push(tab);
+    return tab;
+  }
+
+  /** A page asked for a new window: the address opens in a new tab, which is shown. */
+  private openTab(address: string): void {
+    const tab = this.addTab();
+    tab.page.ensure();
+    tab.page.load(address);
+    this.activate(tab);
+  }
+
+  /** Shows this tab's page in the box, in place of the one shown. */
+  private activate(tab: Tab): void {
+    if (tab !== this.active) {
+      this.active.page.hide();
+      this.active = tab;
+    }
+    if (this.bounds !== null) {
+      tab.page.show(this.bounds);
+    }
+    this.publish();
+  }
+
+  /** Takes a tab out; the tab before it, or else the one after, is shown in its place. */
+  private remove(tab: Tab): void {
+    const index = this.tabs.indexOf(tab);
+    this.tabs.splice(index, 1);
+    const next = this.tabs[index - 1] ?? this.tabs[0];
+    if (tab === this.active && next !== undefined) {
+      this.activate(next);
+    } else {
+      this.publish();
+    }
+  }
+
+  /**
+   * A page that closed itself is not made again on its own: one that closes itself as it loads
+   * would do so for ever. With other tabs open its tab goes; else it shows as stopped, and Reload
+   * makes it again.
+   */
+  private closed(tab: Tab, address: string): void {
+    void this.clipboard.release();
+    if (this.tabs.length > 1) {
+      this.remove(tab);
+      return;
+    }
+    tab.closedAt = address;
+    this.publish();
+  }
+
+  /** Makes a new page for one that closed itself, in the box the page was last shown in. */
+  private reopen(tab: Tab): void {
+    if (tab.closedAt === null) {
+      return;
+    }
+    tab.closedAt = null;
+    tab.page.ensure();
+    tab.page.show(this.bounds);
   }
 
   /** A new page opens the start address, or waits with it while the notice about the screenshot shows. */
@@ -231,7 +331,7 @@ export class Glasshouse {
       // The person reads the notice about the screenshot first; the page asks to go on.
       this.pendingStart = start;
     } else if (start !== null) {
-      this.page.load(start);
+      this.active.page.load(start);
     }
   }
 

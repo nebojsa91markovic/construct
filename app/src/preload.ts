@@ -36,8 +36,10 @@ import {
 import type { SetupResult } from './dashboard-setup-protocol';
 import { COPY_TEXT_CHANNEL, OPEN_LINK_CHANNEL, OPEN_PANE_CHANNEL } from './external';
 import {
+  GLASSHOUSE_CLOSE_TAB_CHANNEL,
   GLASSHOUSE_GO_CHANNEL,
   GLASSHOUSE_HIDE_CHANNEL,
+  GLASSHOUSE_SELECT_TAB_CHANNEL,
   GLASSHOUSE_SHOW_CHANNEL,
   GLASSHOUSE_STATE_CHANNEL,
   GLASSHOUSE_STEP_CHANNEL,
@@ -162,6 +164,9 @@ const api: ConstructAgentApi = {
   goGlasshouse: (address: string) =>
     ipcRenderer.invoke(GLASSHOUSE_GO_CHANNEL, address) as Promise<GoResult>,
   stepGlasshouse: (step) => ipcRenderer.invoke(GLASSHOUSE_STEP_CHANNEL, step) as Promise<void>,
+  selectGlasshouseTab: (id) =>
+    ipcRenderer.invoke(GLASSHOUSE_SELECT_TAB_CHANNEL, id) as Promise<void>,
+  closeGlasshouseTab: (id) => ipcRenderer.invoke(GLASSHOUSE_CLOSE_TAB_CHANNEL, id) as Promise<void>,
   onGlasshouseState: (listener) => {
     // Only the state goes through, never Electron's own event object.
     const handler = (_event: IpcRendererEvent, state: GlasshouseState): void => {

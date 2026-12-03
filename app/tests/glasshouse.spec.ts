@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, openApp, recordDownloads, recordNavigations, test as base } from './fixtures';
 import { closedPort, cookieNames, inPage, paths, siteFixture } from './glasshouse-site';
-import { screenshotBothThemes } from './screenshots';
+import { screenshotBothThemes, screenshotWindowBothThemes } from './screenshots';
 import type { Site } from './glasshouse-site';
 
 /** An app that a test opened: `close` ends it early (a restart); the fixture ends any that is still open. */
@@ -130,22 +130,91 @@ test('an address typed with or without a scheme opens, and the bar follows redir
   await expect.poll(() => paths(site).filter((p) => p === '/second').length).toBe(before + 1);
 });
 
-test('a link with target=_blank and window.open open in the same page', async ({
+const tabs = (page: Page) => page.locator('#glasshouse-tabs > li');
+const tab = (page: Page, name: string) =>
+  page.locator('#glasshouse-tabs').getByRole('button', { name, exact: true });
+/** The addresses of the pages the window shows, in the window's own order. */
+const shownPages = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) =>
+    (BrowserWindow.getAllWindows()[0]?.contentView.children ?? [])
+      .filter((view) => 'webContents' in view && view.getVisible())
+      .map((view) => (view as Electron.WebContentsView).webContents.getURL()),
+  );
+
+test('a link with target=_blank opens in a new tab, and the first tab keeps its place', async ({
+  launch,
+  site,
+}) => {
+  const { app, page } = await launch({ start: `${site.url}/counter` });
+  await openGlasshouse(page);
+  await expect(addressBar(page)).toHaveValue(`${site.url}/counter`);
+  // One tab needs no row of tabs.
+  await expect(tabs(page)).toHaveCount(0);
+  for (let i = 0; i < 3; i++) {
+    await inPage(app, `${site.url}/counter`, "document.getElementById('plus').click()");
+  }
+
+  await inPage(app, `${site.url}/counter`, "document.getElementById('product').click()");
+  await expect(addressBar(page)).toHaveValue(`${site.url}/third`);
+  await expect(tabs(page)).toHaveCount(2);
+  await expect.poll(() => shownPages(app)).toEqual([`${site.url}/third`]);
+  await expect(tab(page, 'Test site').last()).toHaveAttribute('aria-current', 'true');
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+  await screenshotWindowBothThemes(app, page, 'glasshouse-tabs');
+
+  // Back on the first tab: the same page, with its count, at the address it had.
+  await tab(page, 'Test site').first().click();
+  await expect(addressBar(page)).toHaveValue(`${site.url}/counter`);
+  await expect.poll(() => shownPages(app)).toEqual([`${site.url}/counter`]);
+  expect(await inPage(app, `${site.url}/counter`, "document.getElementById('n').textContent")).toBe(
+    '3',
+  );
+  expect(paths(site).filter((p) => p === '/counter')).toHaveLength(1);
+
+  // Closing the new tab leaves the first one, and the row goes.
+  await page.getByRole('button', { name: 'Close Test site' }).last().click();
+  await expect(tabs(page)).toHaveCount(0);
+  await expect(addressBar(page)).toHaveValue(`${site.url}/counter`);
+  expect(
+    await app.evaluate(
+      ({ webContents }, third) => webContents.getAllWebContents().some((c) => c.getURL() === third),
+      `${site.url}/third`,
+    ),
+  ).toBe(false);
+});
+
+test('window.open opens a new tab, and a tab whose page closes itself goes', async ({
   launch,
   site,
 }) => {
   const { app, page } = await launch({ start: `${site.url}/` });
   await openGlasshouse(page);
-  await expect.poll(() => paths(site)).toContain('/');
   await expect(addressBar(page)).toHaveValue(`${site.url}/`);
-  await inPage(app, site.url, "document.getElementById('blank').click()");
+  await inPage(app, `${site.url}/`, "document.getElementById('open').click()");
   await expect(addressBar(page)).toHaveValue(`${site.url}/second`);
+  await expect(tabs(page)).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'Back' }).click();
+  await inPage(app, `${site.url}/second`, 'window.close(); 1');
+  await expect(tabs(page)).toHaveCount(0);
   await expect(addressBar(page)).toHaveValue(`${site.url}/`);
-  await inPage(app, site.url, "document.getElementById('open').click()");
-  await expect(addressBar(page)).toHaveValue(`${site.url}/second`);
-  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+  await expect(page.locator('#glasshouse-problem')).toBeHidden();
+  await expect.poll(() => shownPages(app)).toEqual([`${site.url}/`]);
+});
+
+test('a new tab keeps restricted mode: a download there is refused', async ({ launch, site }) => {
+  const { app, page } = await launch({ start: `${site.url}/` });
+  const dir = mkdtempSync(path.join(tmpdir(), 'cb-save-'));
+  await openGlasshouse(page);
+  await inPage(app, `${site.url}/`, "document.getElementById('blank').click()");
+  await expect(tabs(page)).toHaveCount(2);
+  const downloads = await recordDownloads(app, 'persist:glasshouse', dir);
+  await go(page, `${site.url}/download`);
+  await expect(page.locator('#glasshouse-blocked')).toHaveText(
+    'Download is blocked in restricted mode.',
+  );
+  expect(await downloads()).toEqual([true]);
+  expect(readdirSync(dir)).toEqual([]);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('the page keeps its counter and a slow request while another page is open', async ({
@@ -359,6 +428,7 @@ test('a page or a redirect cannot take the page to a non-web address, and a wind
   );
   await page.waitForTimeout(500);
   expect(await windows()).toBe(1);
+  await expect(tabs(page)).toHaveCount(0);
   expect(await urls()).not.toContainEqual(expect.stringMatching(/^file:\/\/\/etc/));
   await expect(addressBar(page)).toHaveValue(`${site.url}/second`);
 

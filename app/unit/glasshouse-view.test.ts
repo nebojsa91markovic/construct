@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { made, standInWindow } from './electron-stand-in';
+import { made, standInEvent, standInWindow } from './electron-stand-in';
 
 vi.mock('electron', async () => (await import('./electron-stand-in')).electron);
 
@@ -114,6 +114,133 @@ describe('the Glasshouse page, on a window stand-in', () => {
     expect(glasshouse.go('https://typed.example/')).toBe('opened');
     expect(made.views).toHaveLength(2);
     expect(made.views[1]?.webContents.loaded).toEqual(['https://typed.example/']);
+  });
+
+  describe('tabs', () => {
+    const product = 'https://product.example/';
+
+    /** The Glasshouse page shown, with a second tab its page asked for. */
+    const withSecondTab = () => {
+      const stand = make('darwin');
+      stand.glasshouse.show(bounds);
+      const answer = made.views[0]?.webContents.windowOpen?.({ url: product });
+      return { ...stand, answer };
+    };
+
+    it('opens a new window a page asks for in a new tab, shown in the box, and keeps the first page', () => {
+      const { glasshouse, children, answer, sent } = withSecondTab();
+      expect(answer).toEqual({ action: 'deny' });
+      expect(made.views).toHaveLength(2);
+      const [first, second] = made.views;
+      expect(first?.webContents.loaded).toEqual(['https://example.com/']);
+      expect(second?.webContents.loaded).toEqual([product]);
+      expect(second?.bounds).toEqual(bounds);
+      expect(children).toEqual([first, second]);
+      expect(first?.visible.at(-1)).toBe(false);
+      expect(second?.visible.at(-1)).toBe(true);
+      const state = glasshouse.state();
+      expect(state.tabs.map((tab) => tab.id)).toEqual([1, 2]);
+      expect(state.activeTab).toBe(2);
+      expect(sent.at(-1)).toMatchObject({ activeTab: 2 });
+    });
+
+    it('shows the first tab again as it was, and the bar follows the tab shown', () => {
+      const { glasshouse } = withSecondTab();
+      const [first, second] = made.views;
+      first?.webContents.navigate('https://example.com/releases');
+      second?.webContents.navigate(product);
+      expect(glasshouse.state().address).toBe(product);
+
+      glasshouse.selectTab(1);
+      expect(first?.visible.at(-1)).toBe(true);
+      expect(second?.visible.at(-1)).toBe(false);
+      expect(glasshouse.state()).toMatchObject({
+        activeTab: 1,
+        address: 'https://example.com/releases',
+      });
+      // The page is the same one: nothing was loaded again.
+      expect(first?.webContents.loaded).toEqual(['https://example.com/']);
+      expect(made.views).toHaveLength(2);
+    });
+
+    it('names a tab by its page title, else by its address', () => {
+      const { glasshouse } = withSecondTab();
+      const [first, second] = made.views;
+      first?.webContents.navigate('https://example.com/releases');
+      if (first !== undefined) {
+        first.webContents.title = 'Releases';
+      }
+      second?.webContents.navigate(product);
+      expect(glasshouse.state().tabs).toEqual([
+        { id: 1, title: 'Releases' },
+        { id: 2, title: product },
+      ]);
+    });
+
+    it('opens no tab for an address that is not a web one', () => {
+      const { glasshouse } = make('darwin');
+      glasshouse.show(bounds);
+      for (const url of ['file:///etc/hosts', 'about:blank', 'mailto:someone@example.com']) {
+        expect(made.views[0]?.webContents.windowOpen?.({ url })).toEqual({ action: 'deny' });
+      }
+      expect(made.views).toHaveLength(1);
+      expect(glasshouse.state().tabs).toHaveLength(1);
+    });
+
+    it('closes a tab with its page and shows the tab before it; the last tab stays', () => {
+      const { glasshouse, children } = withSecondTab();
+      const [first, second] = made.views;
+      glasshouse.closeTab(2);
+      expect(second?.webContents.closed).toBe(true);
+      expect(children).toEqual([first]);
+      expect(first?.visible.at(-1)).toBe(true);
+      expect(glasshouse.state()).toMatchObject({ tabs: [{ id: 1 }], activeTab: 1 });
+
+      glasshouse.closeTab(1);
+      expect(first?.webContents.closed).toBe(false);
+      expect(glasshouse.state().tabs).toHaveLength(1);
+    });
+
+    it('takes out the tab of a page that closed itself while another tab is open', () => {
+      const { glasshouse } = withSecondTab();
+      made.views[1]?.webContents.fire('destroyed');
+      expect(glasshouse.state()).toMatchObject({ tabs: [{ id: 1 }], activeTab: 1, problem: null });
+      expect(made.views[0]?.visible.at(-1)).toBe(true);
+    });
+
+    it('applies restricted mode to a new tab: its shortcut to developer tools is refused', () => {
+      const { glasshouse } = withSecondTab();
+      const [event] = made.views[1]?.webContents.fire('before-input-event', standInEvent(), {
+        type: 'keyDown',
+        key: '',
+        code: 'F12',
+        control: false,
+        meta: false,
+        shift: false,
+        alt: false,
+      }) ?? [undefined];
+      expect(event).toMatchObject({ defaultPrevented: true });
+      expect(glasshouse.state().blocked).toBe('tools');
+    });
+
+    it('sets the shared session up once: one download refusal for all the tabs', () => {
+      withSecondTab();
+      const ses = made.sessions.get('persist:glasshouse');
+      expect(ses?.listeners.get('will-download')).toHaveLength(1);
+    });
+
+    it('opens a tab asked for while another page of the app is open, and shows it on return', () => {
+      const { glasshouse, children } = make('darwin');
+      glasshouse.show(bounds);
+      glasshouse.hide();
+      made.views[0]?.webContents.windowOpen?.({ url: product });
+      expect(made.views[1]?.webContents.loaded).toEqual([product]);
+      expect(made.views[1]?.visible).not.toContain(true);
+      expect(children).not.toContain(made.views[1]);
+      glasshouse.show(bounds);
+      expect(made.views[1]?.visible.at(-1)).toBe(true);
+      expect(made.views[0]?.visible.at(-1)).toBe(false);
+    });
   });
 
   it('refuses every permission, the clipboard included', () => {

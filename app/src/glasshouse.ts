@@ -26,7 +26,18 @@ export type BlockedAction = 'download' | 'print' | 'tools';
  */
 export type ScreenshotMode = 'protected' | 'allowed' | 'open' | 'none';
 
+/** One tab of the Glasshouse page. */
+export interface GlasshouseTab {
+  readonly id: number;
+  /** The page's title, else its address. */
+  readonly title: string;
+}
+
 export interface GlasshouseState {
+  /** The tabs, in order: the first one opens at the start address, each other one a page asked for. */
+  readonly tabs: readonly GlasshouseTab[];
+  /** The id of the tab shown; the rest of the state is this tab's. */
+  readonly activeTab: number;
   /** The address the page is on, or the one it is going to. Empty before the first one. */
   readonly address: string;
   readonly loading: boolean;
@@ -51,6 +62,9 @@ export interface GlasshouseApi {
   readonly hideGlasshouse: () => Promise<void>;
   readonly goGlasshouse: (address: string) => Promise<GoResult>;
   readonly stepGlasshouse: (step: 'back' | 'forward' | 'reload' | 'continue') => Promise<void>;
+  readonly selectGlasshouseTab: (id: number) => Promise<void>;
+  /** Closes a tab, with its page; the last tab stays. */
+  readonly closeGlasshouseTab: (id: number) => Promise<void>;
   /** The listener gets every change of the state; the result stops it. */
   readonly onGlasshouseState: (listener: (state: GlasshouseState) => void) => () => void;
 }
@@ -60,6 +74,8 @@ export const GLASSHOUSE_HIDE_CHANNEL = 'glasshouse:hide';
 export const GLASSHOUSE_GO_CHANNEL = 'glasshouse:go';
 export const GLASSHOUSE_STEP_CHANNEL = 'glasshouse:step';
 export const GLASSHOUSE_STATE_CHANNEL = 'glasshouse:state';
+export const GLASSHOUSE_SELECT_TAB_CHANNEL = 'glasshouse:select-tab';
+export const GLASSHOUSE_CLOSE_TAB_CHANNEL = 'glasshouse:close-tab';
 
 /** The environment variable that replaces the built-in start address. */
 export const START_ADDRESS_VARIABLE = 'CONSTRUCT_GLASSHOUSE_URL';
