@@ -188,23 +188,21 @@ private struct ThingCommitmentRow: View {
     }
 }
 
-/// A label and its value side by side.
+/// A label with its value under it.
 private struct ThingLine: View {
     let label: String
     let value: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: ConstructTheme.Space.medium) {
+        VStack(alignment: .leading, spacing: ConstructTheme.Space.none) {
             Text(label)
-                .font(.system(size: ConstructTheme.TextSize.secondary))
+                .font(.system(size: ConstructTheme.TextSize.caption))
                 .foregroundColor(ConstructTheme.color(.mutedForeground))
-                .frame(maxWidth: .infinity, alignment: .leading)
             Text(value)
-                .font(.system(size: ConstructTheme.TextSize.secondary))
+                .font(.system(size: ConstructTheme.TextSize.body))
                 .foregroundColor(ConstructTheme.color(.foreground))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, ConstructTheme.Space.extraSmall)
         .accessibilityElement(children: .combine)
     }
