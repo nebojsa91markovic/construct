@@ -432,3 +432,78 @@ fn a_phone_turn_from_before_the_first_start_is_history_and_is_not_sent() {
     Stand::settle();
     assert!(stand.bodies().is_empty());
 }
+
+#[test]
+fn a_deleted_chat_is_not_learned_from_or_recorded_again_and_what_was_learned_is_kept() {
+    use connectors::Role::{Assistant, User};
+    let stand = Stand::new();
+    let id = "6d1f0a4b-72e5-4d9f-a1b8-3a0e5f9d2b44";
+    let push = Push {
+        id: id.into(),
+        seen: None,
+        turns: vec![
+            from_the_phone(User, 0, "I keep my notes in Obsidian"),
+            from_the_phone(Assistant, 1, "Good to know."),
+        ],
+    };
+    assert_eq!(stand.chat.take_from_phone(&push).unwrap().added, 2);
+    stand.wait_for_calls(1);
+    let learned = stand.bodies();
+    assert_eq!(learned.len(), 1);
+    let recorded = stand.recorded.lock().unwrap().len();
+    assert_eq!(recorded, 2);
+
+    // The chat is deleted on the computer. What was learned stays learned and what was recorded
+    // stays recorded: the turns are still in the chat's records. The delete tells the recorder
+    // of its own mark, a hidden call and its result, which no activity counts.
+    assert_eq!(stand.chat.delete(id), r#"{"deleted":1}"#);
+    let after_delete: Vec<connectors::Record> = stand.recorded.lock().unwrap().clone();
+    assert_eq!(after_delete.len(), recorded + 2);
+    assert!(after_delete[recorded..].iter().all(|r| matches!(
+        r,
+        connectors::Record::ToolCall(_) | connectors::Record::ToolResult(_)
+    )));
+    let stored = stand
+        .chat
+        .conversations()
+        .unwrap()
+        .into_iter()
+        .find(|(c, _)| c == id)
+        .unwrap()
+        .1;
+    assert_eq!(
+        stored
+            .iter()
+            .filter(|r| matches!(r, connectors::Record::Turn(_)))
+            .count(),
+        2
+    );
+
+    // The phone sends the same turns again, and then a new one: nothing is stored, learned or
+    // recorded a second time.
+    let again = stand.chat.take_from_phone(&push).unwrap();
+    assert_eq!((again.added, again.deleted), (0, true));
+    let newer = stand
+        .chat
+        .take_from_phone(&Push {
+            id: id.into(),
+            seen: Some(push.turns[1].time.clone()),
+            turns: vec![from_the_phone(User, 5, "I also use Vim")],
+        })
+        .unwrap();
+    assert_eq!((newer.added, newer.deleted), (0, true));
+    Stand::settle();
+    assert_eq!(stand.bodies(), learned);
+    assert_eq!(stand.recorded.lock().unwrap().len(), recorded + 2);
+    // A message of the computer to the deleted chat is refused, so it is not learned from either.
+    let events = stand.connect(&format!(
+        "chat-send {}",
+        json!({ "conversation": id, "message": "I use Postgres at work" })
+    ));
+    assert_eq!(
+        events,
+        [json!({ "event": "error", "reason": "unknown conversation" })]
+    );
+    Stand::settle();
+    assert_eq!(stand.bodies(), learned);
+}

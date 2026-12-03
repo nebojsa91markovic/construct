@@ -14,6 +14,8 @@ pub struct SessionInfo {
     pub last_time: String,
     /// The text of the first user turn; empty when there is none.
     pub first_user_text: String,
+    /// When the conversation was deleted (see `handoff::deleted_at`); its records stay.
+    pub deleted_at: Option<String>,
 }
 
 /// The host's store. The chat holds it behind one lock and does several calls in a row under it,

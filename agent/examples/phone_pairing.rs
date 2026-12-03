@@ -100,6 +100,7 @@ mod unix {
                             title: text(c, "title"),
                             started: text(c, "started"),
                             origin: "computer",
+                            deleted: c["deleted_at"].as_str().map(str::to_owned),
                             items: c["items"].as_array().cloned().unwrap_or_default(),
                         })
                         .collect()

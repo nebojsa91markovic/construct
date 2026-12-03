@@ -259,6 +259,7 @@ impl FileSink {
                 session: first.session().to_owned(),
                 last_time: last_time.to_owned(),
                 first_user_text: first_user_text.unwrap_or_default(),
+                deleted_at: chat_core::handoff::deleted_at(&records),
             });
         }
         sessions.sort_by(|a, b| compare_times(&b.last_time, &a.last_time));
@@ -1210,11 +1211,13 @@ mod tests {
                     session: "new".into(),
                     last_time: "2026-11-12T09:00:00.500Z".into(),
                     first_user_text: "first new".into(),
+                    deleted_at: None,
                 },
                 SessionInfo {
                     session: "old".into(),
                     last_time: "2026-11-11T10:00:01.000Z".into(),
                     first_user_text: "first old".into(),
+                    deleted_at: None,
                 },
             ]
         );

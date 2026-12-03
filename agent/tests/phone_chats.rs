@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use connectors::Record;
 use construct_agent::chat::{Chat, Deadlines, Link};
+use construct_agent::erase::OwnStore;
 use construct_agent::phone::live::Live;
 use construct_agent::phone::sync::{Data, Engine, Zone};
 use construct_agent::settings::{Settings, Update};
@@ -171,6 +172,46 @@ impl Rig {
     }
 }
 
+impl Rig {
+    /// How many files under the agent's data directory hold `needle`: a name of a file, or a text
+    /// in one.
+    fn files_with(&self, needle: &str) -> usize {
+        fn walk(dir: &std::path::Path, needle: &str, found: &mut usize) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, needle, found);
+                } else {
+                    let named = path.to_string_lossy().contains(needle);
+                    let holds = std::fs::read_to_string(&path).is_ok_and(|t| t.contains(needle));
+                    if named || holds {
+                        *found += 1;
+                    }
+                }
+            }
+        }
+        let mut found = 0;
+        walk(&self.base.join("data"), needle, &mut found);
+        found
+    }
+
+    /// The `sync-chats` item of `id`.
+    fn listed_chat(&self, id: &str) -> Value {
+        self.listed()
+            .into_iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("{id} is not in sync-chats"))
+    }
+
+    /// What the phone sends when it deleted `id` at `time`.
+    fn delete_from_the_phone(&self, id: &str, time: &str) -> Value {
+        self.ask(&json!({ "cmd": "sync-delete-chat", "id": id, "time": time }))
+    }
+}
+
 impl Drop for Rig {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.base);
@@ -208,7 +249,7 @@ fn a_chat_the_phone_started_is_in_the_list_and_in_the_chat_with_the_phones_id_an
     let answer = rig.push(PHONE_CHAT, None, &FIRST);
     assert_eq!(
         answer,
-        json!({ "ok": true, "format": 2, "id": PHONE_CHAT, "forked": false, "added": 3 })
+        json!({ "ok": true, "format": 3, "id": PHONE_CHAT, "forked": false, "added": 3 })
     );
     // `chat-list` and `chat-get` of the desktop.
     assert_eq!(rig.list(), [PHONE_CHAT]);
@@ -259,7 +300,7 @@ fn the_same_turns_sent_twice_add_nothing() {
     let again = rig.push(PHONE_CHAT, None, &FIRST);
     assert_eq!(
         again,
-        json!({ "ok": true, "format": 2, "id": PHONE_CHAT, "forked": false, "added": 0 })
+        json!({ "ok": true, "format": 3, "id": PHONE_CHAT, "forked": false, "added": 0 })
     );
     assert_eq!(rig.stored(PHONE_CHAT), before);
     assert_eq!(rig.list(), [PHONE_CHAT]);
@@ -460,4 +501,274 @@ fn two_turns_of_the_same_text_at_different_times_are_two_turns_and_a_resend_of_b
     assert_eq!(rig.push(PHONE_CHAT, None, &twice)["added"], 3);
     assert_eq!(rig.push(PHONE_CHAT, None, &twice)["added"], 0);
     assert_eq!(shown(&rig.get(PHONE_CHAT)).len(), 3);
+}
+
+const OTHER_CHAT: &str = "0b9c1f0e-1111-4222-8333-444455556666";
+
+#[test]
+fn a_chat_deleted_on_the_computer_is_gone_from_the_list_and_given_to_the_phone_as_deleted() {
+    let rig = Rig::new();
+    let id = rig.type_on_the_computer("", "What is the plan for Monday?");
+    let kept = rig.type_on_the_computer("", "Where is the review?");
+    assert_eq!(rig.chat.delete(&id), r#"{"deleted":1}"#);
+
+    // `chat-list` and `chat-get` of the desktop no longer have it.
+    assert_eq!(rig.list(), [kept.as_str()]);
+    assert_eq!(rig.get(&id), [json!({ "error": "unknown conversation" })]);
+    // `sync-chats` still has it, marked deleted, with no title and no items.
+    let gone = rig.listed_chat(&id);
+    assert_eq!(gone["deleted"], true);
+    assert_eq!(gone["title"], "");
+    assert_eq!(gone["count"], 0);
+    let deleted_at = gone["deleted_at"].as_str().unwrap();
+    assert!(deleted_at.ends_with('Z'), "{deleted_at}");
+    assert!(rig.items(&id).is_empty());
+    // A chat that is not deleted says nothing of it, as before.
+    let live = rig.listed_chat(&kept);
+    assert!(live.get("deleted").is_none() && live.get("deleted_at").is_none());
+    assert_eq!(live["count"], 2);
+    // The records stay, and the delete is no item of any chat.
+    let stored = rig.stored(&id);
+    assert!(
+        stored
+            .iter()
+            .any(|r| matches!(r, Record::Turn(t) if t.text == "What is the plan for Monday?"))
+    );
+    assert_eq!(
+        chat_core::handoff::deleted_at(&stored).as_deref(),
+        Some(deleted_at)
+    );
+    assert!(rig.items(&kept).iter().all(|i| i["kind"] != "tool"));
+}
+
+#[test]
+fn a_chat_deleted_on_the_phone_does_the_same_and_the_first_time_stays() {
+    let rig = Rig::new();
+    rig.push(PHONE_CHAT, None, &FIRST);
+    let computers = rig.type_on_the_computer("", "Where is the review?");
+    assert_eq!(rig.list().len(), 2);
+
+    let answer = rig.delete_from_the_phone(PHONE_CHAT, NOON);
+    assert_eq!(
+        answer,
+        json!({ "ok": true, "format": 3, "id": PHONE_CHAT, "deleted": true })
+    );
+    assert_eq!(rig.list(), [computers.as_str()]);
+    assert_eq!(
+        rig.get(PHONE_CHAT),
+        [json!({ "error": "unknown conversation" })]
+    );
+    let gone = rig.listed_chat(PHONE_CHAT);
+    assert_eq!(gone["deleted"], true);
+    assert_eq!(gone["deleted_at"], NOON);
+    assert_eq!(gone["count"], 0);
+    assert_eq!(gone["origin"], "phone");
+    // The turns the phone had pushed are kept.
+    assert_eq!(
+        rig.stored(PHONE_CHAT)
+            .iter()
+            .filter(|r| matches!(r, Record::Turn(_)))
+            .count(),
+        3
+    );
+    // The delete of a chat of the computer works the same way.
+    assert_eq!(
+        rig.delete_from_the_phone(&computers, "2026-12-03T12:30:00Z")["ok"],
+        true
+    );
+    assert!(rig.list().is_empty());
+    // Sent again with another time, it changes nothing: the first time stays.
+    let before = rig.stored(PHONE_CHAT);
+    assert_eq!(
+        rig.delete_from_the_phone(PHONE_CHAT, "2026-12-09T09:00:00Z")["ok"],
+        true
+    );
+    assert_eq!(rig.listed_chat(PHONE_CHAT)["deleted_at"], NOON);
+    assert_eq!(rig.stored(PHONE_CHAT), before);
+}
+
+#[test]
+fn a_delete_changes_the_token_of_the_chats_so_the_phone_copies_them_again() {
+    let rig = Rig::new();
+    rig.push(PHONE_CHAT, None, &FIRST);
+    let check = |rig: &Rig| rig.ask(&json!({ "cmd": "sync-check" }))["tokens"]["chats"].clone();
+    let before = check(&rig);
+    let page = rig.ask(&json!({ "cmd": "sync-chats" }));
+    rig.delete_from_the_phone(PHONE_CHAT, NOON);
+    assert_ne!(check(&rig), before);
+    // A page that was asked for with the old token is told that the part changed.
+    let again = rig.ask(&json!({ "cmd": "sync-chats", "token": page["token"] }));
+    assert_eq!(again["changed"], true, "{again}");
+}
+
+#[test]
+fn turns_sent_again_for_a_deleted_chat_do_not_bring_it_back() {
+    for deleted_on_the_phone in [false, true] {
+        let rig = Rig::new();
+        rig.push(PHONE_CHAT, None, &FIRST);
+        if deleted_on_the_phone {
+            rig.delete_from_the_phone(PHONE_CHAT, NOON);
+        } else {
+            assert_eq!(rig.chat.delete(PHONE_CHAT), r#"{"deleted":1}"#);
+        }
+        let before = rig.stored(PHONE_CHAT);
+        let marked = rig.listed_chat(PHONE_CHAT);
+
+        // The same push, a push that goes on after what the phone had, and one that starts from
+        // nothing: none stores a turn, and each says the chat was deleted.
+        let more = [("user", "2026-12-03T13:00:00Z", "One more thing.")];
+        for (seen, turns) in [(None, &FIRST[..]), (Some(T3), &more[..]), (None, &more[..])] {
+            let answer = rig.push(PHONE_CHAT, seen, turns);
+            assert_eq!(
+                answer,
+                json!({ "ok": true, "format": 3, "id": PHONE_CHAT, "forked": false,
+                    "added": 0, "deleted": true }),
+                "{deleted_on_the_phone}"
+            );
+        }
+        assert_eq!(rig.stored(PHONE_CHAT), before);
+        assert!(rig.list().is_empty());
+        assert_eq!(rig.listed().len(), 1);
+        assert_eq!(rig.listed_chat(PHONE_CHAT), marked);
+        assert!(rig.items(PHONE_CHAT).is_empty());
+    }
+}
+
+#[test]
+fn a_push_whose_chat_or_fork_was_deleted_makes_no_fork() {
+    let rig = Rig::new();
+    let id = rig.type_on_the_computer("", "What is the plan for Monday?");
+    let seen = rig.last_time(&id);
+    rig.type_on_the_computer(&id, "Move the demo to Tuesday.");
+    let phone_turns = [(
+        "user",
+        "2026-12-03T12:15:00Z",
+        "Is the review in room four?",
+    )];
+    let fork = rig.push(&id, Some(&seen), &phone_turns)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(fork, id);
+
+    // The fork is deleted on the computer, and the same push is sent again: it is not made again.
+    assert_eq!(rig.chat.delete(&fork), r#"{"deleted":1}"#);
+    let again = rig.push(&id, Some(&seen), &phone_turns);
+    assert_eq!(again["forked"], true);
+    assert_eq!(again["id"], fork.as_str());
+    assert_eq!(again["added"], 0);
+    assert_eq!(again["deleted"], true);
+    assert_eq!(rig.list(), [id.as_str()]);
+
+    // The chat itself is deleted: the push for it makes no fork, and no new chat comes of it.
+    assert_eq!(rig.chat.delete(&id), r#"{"deleted":1}"#);
+    let after = rig.push(&id, Some(&seen), &phone_turns);
+    assert_eq!(after["id"], id.as_str());
+    assert_eq!(after["forked"], false);
+    assert_eq!(after["added"], 0);
+    assert_eq!(after["deleted"], true);
+    assert!(rig.list().is_empty());
+    assert_eq!(rig.listed().len(), 2);
+    assert!(rig.listed().iter().all(|c| c["deleted"] == true));
+}
+
+#[test]
+fn a_chat_the_computer_does_not_have_is_marked_so_what_the_phone_sends_of_it_is_refused() {
+    let rig = Rig::new();
+    assert_eq!(rig.delete_from_the_phone(OTHER_CHAT, NOON)["ok"], true);
+    assert!(rig.list().is_empty());
+    let chat = rig.listed_chat(OTHER_CHAT);
+    assert_eq!(chat["deleted"], true);
+    assert_eq!(chat["deleted_at"], NOON);
+    // Nothing of it is stored but the mark.
+    let answer = rig.push(OTHER_CHAT, None, &FIRST);
+    assert_eq!(answer["added"], 0);
+    assert_eq!(answer["deleted"], true);
+    assert!(
+        rig.stored(OTHER_CHAT)
+            .iter()
+            .all(|r| !matches!(r, Record::Turn(_)))
+    );
+    assert!(rig.list().is_empty());
+}
+
+#[test]
+fn a_delete_that_is_not_what_the_channel_takes_is_refused_and_marks_nothing() {
+    let rig = Rig::new();
+    let cases = [
+        json!({ "cmd": "sync-delete-chat" }),
+        json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT }),
+        json!({ "cmd": "sync-delete-chat", "time": NOON }),
+        json!({ "cmd": "sync-delete-chat", "id": 7, "time": NOON }),
+        json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT, "time": "yesterday" }),
+        json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT, "time": "2026-12-03T13:00:00+01:00" }),
+        json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT, "time": NOON, "after": 1 }),
+        json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT, "time": NOON, "reason": "x" }),
+    ];
+    for case in cases {
+        assert_eq!(
+            rig.ask(&case),
+            json!({ "error": "invalid sync request" }),
+            "{case}"
+        );
+    }
+    // An id that is not a conversation id, in any other form than the lower case one.
+    for id in [
+        "not-an-id".to_owned(),
+        PHONE_CHAT.to_uppercase(),
+        String::new(),
+    ] {
+        assert_eq!(
+            rig.delete_from_the_phone(&id, NOON),
+            json!({ "error": "invalid chat" }),
+            "{id}"
+        );
+    }
+    assert!(rig.listed().is_empty());
+    // While everything is being erased, no command is answered.
+    let erasing = Engine::new(
+        Arc::clone(&rig.live) as Arc<dyn Data>,
+        Arc::new(Zone(chrono_tz::Europe::Berlin, "Europe/Berlin".into())),
+    )
+    .with_erasing(Arc::new(|| true));
+    let answer =
+        erasing.answer(&json!({ "cmd": "sync-delete-chat", "id": PHONE_CHAT, "time": NOON }));
+    assert_eq!(answer, json!({ "error": "erasing" }));
+    assert!(rig.listed().is_empty());
+}
+
+#[test]
+fn delete_everything_leaves_no_chat_no_flag_and_no_record() {
+    let rig = Rig::new();
+    rig.push(PHONE_CHAT, None, &FIRST);
+    let computers = rig.type_on_the_computer("", "Where is the review?");
+    let alive = rig.type_on_the_computer("", "Keep this one");
+    rig.delete_from_the_phone(PHONE_CHAT, NOON);
+    assert_eq!(rig.chat.delete(&computers), r#"{"deleted":1}"#);
+    rig.delete_from_the_phone(OTHER_CHAT, NOON);
+    assert_eq!(rig.listed().len(), 4);
+    assert!(rig.files_with("chat_deleted") > 0);
+    assert!(rig.files_with(PHONE_CHAT) > 0);
+
+    rig.chat.erase().unwrap();
+
+    // No chat, no flag, no record: not in the lists, not in the store, not on the disk.
+    assert!(rig.list().is_empty());
+    assert!(rig.listed().is_empty());
+    assert!(rig.chat.conversations().unwrap().is_empty());
+    for id in [PHONE_CHAT, OTHER_CHAT, computers.as_str(), alive.as_str()] {
+        assert!(rig.stored(id).is_empty(), "{id}");
+        assert_eq!(rig.files_with(id), 0, "{id}");
+    }
+    assert_eq!(rig.files_with("chat_deleted"), 0);
+    assert_eq!(rig.files_with("Where is the review?"), 0);
+    assert_eq!(rig.files_with("Where did I put the blue folder?"), 0);
+    // Nothing remembers the flag: the chat the phone deleted can be pushed again as a new one.
+    let answer = rig.push(PHONE_CHAT, None, &FIRST);
+    assert_eq!(
+        answer,
+        json!({ "ok": true, "format": 3, "id": PHONE_CHAT, "forked": false, "added": 3 })
+    );
+    assert_eq!(rig.list(), [PHONE_CHAT]);
+    assert!(rig.listed_chat(PHONE_CHAT).get("deleted").is_none());
 }

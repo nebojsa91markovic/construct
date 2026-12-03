@@ -929,7 +929,9 @@ impl Chat {
             return Err("unknown conversation");
         }
         match self.read(id) {
-            Ok(history) if !history.is_empty() => Ok(history),
+            Ok(history) if !history.is_empty() && handoff::deleted_at(&history).is_none() => {
+                Ok(history)
+            }
             Ok(_) => Err("unknown conversation"),
             Err(_) => Err("cannot read"),
         }
@@ -1360,6 +1362,7 @@ impl Chat {
             Ok(sessions) => {
                 let conversations: Vec<_> = sessions
                     .iter()
+                    .filter(|s| s.deleted_at.is_none())
                     .map(|s| {
                         json!({
                             "conversation": s.session,
@@ -1381,7 +1384,9 @@ impl Chat {
     #[must_use]
     pub fn get(&self, conversation: &str) -> Vec<String> {
         let records = match valid_id(conversation).then(|| self.read(conversation)) {
-            Some(Ok(records)) if !records.is_empty() => records,
+            Some(Ok(records)) if !records.is_empty() && handoff::deleted_at(&records).is_none() => {
+                records
+            }
             Some(Err(_)) => return vec![error_response("cannot read")],
             _ => return vec![error_response("unknown conversation")],
         };
@@ -1427,6 +1432,7 @@ impl Chat {
     }
 
     /// Every stored conversation with its records, the newest first, for a reader that copies them.
+    /// A deleted conversation is among them, with its records and its delete mark.
     ///
     /// # Errors
     /// When the conversations cannot be listed or one cannot be read.
@@ -1473,7 +1479,9 @@ impl Chat {
     }
 
     /// The JSON line for `chat-delete` of one conversation or `all`. A conversation that is
-    /// answering is not deleted.
+    /// answering is not deleted. A deleted conversation keeps its records and gets a mark that it
+    /// was deleted, with the time: it leaves the list and cannot be read or sent to, and no later
+    /// sync from either side brings it back. Only [`Chat::erase_all`] removes the files.
     #[must_use]
     pub fn delete(&self, which: &str) -> String {
         // The guard is held on purpose, to the end: no answer can start for the conversation
@@ -1485,36 +1493,71 @@ impl Chat {
         {
             return error_response("busy");
         }
-        let result = {
-            let mut sink = lock(&self.inner.sink);
-            if which == "all" {
-                sink.list_sessions(SOURCE).and_then(|sessions| {
-                    sink.delete_source(SOURCE)?;
-                    Ok(sessions.len())
-                })
-            } else if valid_id(which) {
-                sink.read_session(SOURCE, which).and_then(|records| {
-                    sink.delete_session(SOURCE, which)?;
-                    Ok(usize::from(!records.is_empty()))
-                })
-            } else {
-                return error_response("unknown conversation");
-            }
+        let result = if which == "all" {
+            self.mark_all_deleted()
+        } else if valid_id(which) {
+            self.mark_deleted(which, None, false).map(usize::from)
+        } else {
+            return error_response("unknown conversation");
         };
         match result {
-            Ok(n) => {
-                // The running guard is still held, so no call stores into what went. Only the
-                // deleted conversations lose their floor: that of any other is still in use.
-                let mut clock = lock(&self.inner.clock);
-                if which == "all" {
-                    clock.clear();
-                } else {
-                    clock.remove(which);
-                }
-                json!({ "deleted": n }).to_string()
-            }
+            Ok(n) => json!({ "deleted": n }).to_string(),
             Err(_) => error_response("cannot delete"),
         }
+    }
+
+    /// Marks the conversation `id` deleted, at `at` (UTC RFC 3339 with a `Z`) as the person did on
+    /// another device. A conversation that is not here is marked too, with nothing else stored
+    /// for it, so that what that device sends of it later is refused. `Ok(false)` when it was
+    /// deleted already: the first time stays.
+    ///
+    /// # Errors
+    /// The plain reason: `unknown conversation` for an id that is none, `busy` while an answer
+    /// of the conversation runs, `cannot delete` when the mark cannot be stored.
+    pub fn soft_delete(&self, id: &str, at: &str) -> Result<bool, &'static str> {
+        if !valid_id(id) {
+            return Err("unknown conversation");
+        }
+        // As in `delete`: held to the end, so no answer starts while the mark is stored.
+        let running = lock(&self.inner.running);
+        if running.iter().any(|r| r.conversation == id) {
+            return Err("busy");
+        }
+        self.mark_deleted(id, Some(at), true)
+            .map_err(|_| "cannot delete")
+    }
+
+    /// Stores the delete mark of a conversation that is not deleted yet. With no `at` the time is
+    /// now. `false` when there was nothing to mark: it was deleted already, or it is not here and
+    /// `unknown_too` is not set. The caller holds the `running` guard.
+    fn mark_deleted(&self, id: &str, at: Option<&str>, unknown_too: bool) -> io::Result<bool> {
+        let records = self.read(id)?;
+        if handoff::deleted_at(&records).is_some() || (records.is_empty() && !unknown_too) {
+            return Ok(false);
+        }
+        let mut last = records.iter().filter_map(|r| millis(r.time())).max();
+        let time = at.map_or_else(|| next_time(&mut last), str::to_owned);
+        self.store_hidden_pair(
+            id,
+            &mut last,
+            handoff::DELETED,
+            &handoff::deleted_arguments(&time),
+            handoff::DELETED_RESULT,
+        )?;
+        Ok(true)
+    }
+
+    /// Marks every conversation that is not deleted, now. How many were. The caller holds the
+    /// `running` guard.
+    fn mark_all_deleted(&self) -> io::Result<usize> {
+        let sessions = lock(&self.inner.sink).list_sessions(SOURCE)?;
+        let mut marked = 0;
+        for session in sessions.iter().filter(|s| s.deleted_at.is_none()) {
+            if self.mark_deleted(&session.session, None, false)? {
+                marked += 1;
+            }
+        }
+        Ok(marked)
     }
 }
 

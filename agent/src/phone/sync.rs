@@ -2,7 +2,7 @@
 //! and a cheap check whether any of them changed.
 //!
 //! **Format.** Every answer to a command that lists (every one but the check and the document) is
-//! `{"ok": true, "format": 2, "token": "...", "items": [...], "next": n}`. Each item is an object with a `kind`. A reader keeps the kinds it knows and
+//! `{"ok": true, "format": 3, "token": "...", "items": [...], "next": n}`. Each item is an object with a `kind`. A reader keeps the kinds it knows and
 //! skips any other kind, so a later version can add kinds without breaking an older phone.
 //! `format` is the version of this format. It is not the protocol number of the channel, which
 //! changes only for what an old phone cannot read. The kinds of format 1 are `fact`, `chat`,
@@ -10,10 +10,13 @@
 //! reader that does not know them (a phone of protocol 1). Format 2 adds the `origin` of a `chat`
 //! item and the command `sync-push-chat`: a phone of format 1 ignores the one and never sends the
 //! other, so the protocol stays as it is, and a phone that sees a `format` below 2 does not push.
+//! Format 3 adds the deleted chat (`deleted` and `deleted_at` on a `chat` item) and the command
+//! `sync-delete-chat`: a phone that sees a `format` below 3 does not send deletes, and reads a
+//! deleted chat as an empty one.
 //!
 //! **Commands**, each one JSON line, after the phone's token (see the module above):
 //!
-//! * `sync-check` answers `{"ok": true, "format": 2, "tokens": {"facts", "chats", "dashboard"},
+//! * `sync-check` answers `{"ok": true, "format": 3, "tokens": {"facts", "chats", "dashboard"},
 //!   "reset": "..."}`. `reset` is added by the endpoint (see `paired`): it is the same text until
 //!   everything about the person is erased on the computer, and then it is another. A phone that
 //!   sees a `reset` other than the one it saw last empties itself and keeps the new one; a phone
@@ -42,7 +45,11 @@
 //!   phone pushed it first) or `continued` (the computer's chat, continued on the phone: see
 //!   `sync-push-chat`). `sync-chat` with an `id` gives that chat's `message` items (`role`,
 //!   `time`, `text`) and `tool` items (`time`, `line`). The hidden calls of the chat (`recall_facts`,
-//!   the marker of a Claude Code session, the origin) are not in a chat.
+//!   the marker of a Claude Code session, the origin, the delete) are not in a chat.
+//!   A chat that was deleted, on either side, stays in the list with `"deleted": true` and
+//!   `"deleted_at"` (the time of the delete), an empty `title` and a `count` of 0, and has no
+//!   items: the phone drops it, and no later sync brings it back. The agent keeps its records
+//!   (see `sync-delete-chat`), so what was counted or learned from them is kept too.
 //! * `sync-push-chat`, the one command that writes: the phone sends the turns it wrote, `{"cmd":
 //!   "sync-push-chat", "id": "<chat id>", "seen": "<time>" | null, "turns": [{"role": "user" |
 //!   "assistant", "time": "<RFC 3339, UTC, with a Z>", "text": "..."}]}`, on one line like any
@@ -51,11 +58,22 @@
 //!   the phone has from the computer or has pushed before; `null` when it has seen nothing of it.
 //!   The agent stores the turns in its chat records with the times they carry (they are never
 //!   compared with the computer's clock), so the chat shows them and learns from them. It answers
-//!   `{"ok": true, "format": 2, "id", "forked", "added"}`. When the computer holds records of the
+//!   `{"ok": true, "format": 3, "id", "forked", "added"}`. When the computer holds records of the
 //!   chat after `seen` that the push does not hold, both sides wrote: the computer's chat is left
 //!   as it is, a new chat is made of the earlier part (up to `seen`) and the phone's turns, and
 //!   `id` is the new chat's, `forked` is `true`; the phone then keeps the turns there. `added` is
-//!   how many turns were stored now: a push sent again adds nothing and forks nothing.
+//!   how many turns were stored now: a push sent again adds nothing and forks nothing. A push for
+//!   a chat that was deleted on the computer stores nothing and adds `"deleted": true` to the
+//!   answer (`id` is the chat's, or the fork's when the fork was deleted): the phone drops it.
+//! * `sync-delete-chat`, the other command that writes: the phone deleted a chat, `{"cmd":
+//!   "sync-delete-chat", "id": "<chat id>", "time": "<RFC 3339, UTC, with a Z>"}`. The agent marks
+//!   the chat deleted at `time` and keeps its records: the chat leaves `chat-list` and `sync-chats`
+//!   gives it as deleted. It answers `{"ok": true, "format": 3, "id", "deleted": true}`. A chat
+//!   the computer does not have is marked as well, so that nothing the phone sends of it later is
+//!   stored. A delete that is sent again changes nothing: the first time stays. A chat of which
+//!   an answer is running on the computer is not deleted: the error is `busy`, and the phone
+//!   sends the delete again. The delete is never undone by a later push or sync from either side;
+//!   only "Delete everything" removes the chat and its mark.
 //! * `sync-document`: the dashboard `document` and the `zone` (the name of the computer's time
 //!   zone), on one line of their own.
 //! * `sync-dashboard`: each `numbers` item is the answer of `dashboard-numbers` to its `input` (a
@@ -109,7 +127,7 @@ use crate::dashboard::Source;
 use crate::dashboard_numbers::{self, Data as Activity};
 
 /// The version of the format of the items.
-pub const FORMAT: u64 = 2;
+pub const FORMAT: u64 = 3;
 /// About how many bytes of items one answer holds.
 pub const BUDGET: usize = 12 * 1024;
 /// The most characters of one text of a message or of a fact's value kept whole.
@@ -152,6 +170,8 @@ pub struct ChatRead {
     pub started: String,
     /// Where it was started: `computer`, `phone` or `continued`.
     pub origin: &'static str,
+    /// When it was deleted (UTC RFC 3339); then it has no title and no items.
+    pub deleted: Option<String>,
     pub items: Vec<Value>,
 }
 
@@ -184,6 +204,14 @@ pub trait Data: Send + Sync {
     /// # Errors
     /// With a fixed reason when the push is not valid or cannot be stored now.
     fn take_chat(&self, _push: &Push) -> Result<Taken, Reason> {
+        Err("chats unavailable")
+    }
+
+    /// Marks the chat `id` deleted at `time`, as the phone did (see the module): its records stay.
+    ///
+    /// # Errors
+    /// With a fixed reason when the id is none or the delete cannot be stored now.
+    fn delete_chat(&self, _id: &str, _time: &str) -> Result<(), Reason> {
         Err("chats unavailable")
     }
 
@@ -262,6 +290,7 @@ pub fn handles(command: &str) -> bool {
             | "sync-chats"
             | "sync-chat"
             | "sync-push-chat"
+            | "sync-delete-chat"
             | "sync-document"
             | "sync-dashboard"
     )
@@ -299,6 +328,17 @@ pub fn chat_read(
     line: &dyn Fn(&str, &str) -> String,
 ) -> Option<ChatRead> {
     let started = records.first()?.time().to_owned();
+    // A deleted chat keeps its records, and nothing of them goes out.
+    if let Some(deleted) = chat_core::handoff::deleted_at(records) {
+        return Some(ChatRead {
+            id,
+            title: String::new(),
+            started,
+            origin: from_phone::origin_of(records),
+            deleted: Some(deleted),
+            items: Vec::new(),
+        });
+    }
     let title = records
         .iter()
         .find_map(|r| match r {
@@ -313,6 +353,7 @@ pub fn chat_read(
         title,
         started,
         origin: from_phone::origin_of(records),
+        deleted: None,
         items: chat_items(records, line),
     })
 }
@@ -649,6 +690,21 @@ fn read_push(request: &Value) -> Option<Push> {
     Some(Push { id, seen, turns })
 }
 
+/// What a `sync-delete-chat` asks, read: the chat's id and the time of the delete; `None` for a
+/// request of any other shape.
+fn read_delete(request: &Value) -> Option<(String, String)> {
+    let object = request.as_object()?;
+    if object
+        .keys()
+        .any(|k| !matches!(k.as_str(), "cmd" | "id" | "time"))
+    {
+        return None;
+    }
+    let id = object.get("id")?.as_str()?.to_owned();
+    let time = utc_time(object.get("time")?.as_str()?)?;
+    Some((id, time))
+}
+
 fn failure(text: &str) -> Value {
     json!({ "error": text })
 }
@@ -940,6 +996,9 @@ impl Engine {
         if command == "sync-push-chat" {
             return self.push_chat(request);
         }
+        if command == "sync-delete-chat" {
+            return self.delete_chat(request);
+        }
         let Some(ask) = read_ask(request) else {
             return failure("invalid sync request");
         };
@@ -978,13 +1037,39 @@ impl Engine {
             return failure("erasing");
         }
         match self.data.take_chat(&push) {
-            Ok(Taken { id, forked, added }) => json!({
-                "ok": true,
-                "format": FORMAT,
-                "id": id,
-                "forked": forked,
-                "added": added,
-            }),
+            Ok(Taken {
+                id,
+                forked,
+                added,
+                deleted,
+            }) => {
+                let mut reply = json!({
+                    "ok": true,
+                    "format": FORMAT,
+                    "id": id,
+                    "forked": forked,
+                    "added": added,
+                });
+                // Only said when it is so: an answer for a chat that is not deleted is as before.
+                if deleted {
+                    reply["deleted"] = Value::Bool(true);
+                }
+                reply
+            }
+            Err(reason) => failure(reason),
+        }
+    }
+
+    /// The delete of a chat by a phone, stored as a mark on the chat's records; see the module.
+    fn delete_chat(&self, request: &Value) -> Value {
+        let Some((id, time)) = read_delete(request) else {
+            return failure("invalid sync request");
+        };
+        if self.is_erasing() {
+            return failure("erasing");
+        }
+        match self.data.delete_chat(&id, &time) {
+            Ok(()) => json!({ "ok": true, "format": FORMAT, "id": id, "deleted": true }),
             Err(reason) => failure(reason),
         }
     }
@@ -1047,7 +1132,7 @@ impl Engine {
     fn chats_token(chats: &[ChatRead]) -> String {
         let all: Vec<String> = chats
             .iter()
-            .map(|c| json!([c.id, c.title, c.started, c.origin, c.items]).to_string())
+            .map(|c| json!([c.id, c.title, c.started, c.origin, c.deleted, c.items]).to_string())
             .collect();
         token(
             "chats",
@@ -1062,14 +1147,19 @@ impl Engine {
         let items: Vec<Value> = chats
             .iter()
             .map(|c| {
-                json!({
+                let mut item = json!({
                     "kind": "chat",
                     "id": c.id,
                     "title": c.title,
                     "started": c.started,
                     "origin": c.origin,
                     "count": c.items.len(),
-                })
+                });
+                if let Some(deleted) = &c.deleted {
+                    item["deleted"] = Value::Bool(true);
+                    item["deleted_at"] = json!(deleted);
+                }
+                item
             })
             .collect();
         page(&Self::chats_token(&chats), &items, ask.after)

@@ -546,6 +546,12 @@ fn a_send_while_one_runs_is_answered_and_a_delete_of_the_running_one_is_refused(
         env.connect("chat-delete all").rest(),
         vec![json!({ "error": "busy" })]
     );
+    // A delete that came from the phone waits for the answer too.
+    assert_eq!(
+        env.chat
+            .delete_from_phone(&conversation, "2026-12-03T12:00:00Z"),
+        Err("busy")
+    );
     assert_eq!(
         env.connect(&format!("chat-delete {other}")).rest(),
         vec![json!({ "deleted": 1 })]
@@ -872,6 +878,72 @@ fn list_names_a_conversation_after_its_first_message_and_delete_removes_it() {
         env.connect("chat-delete all").rest(),
         vec![json!({ "deleted": 2 })]
     );
+}
+
+#[test]
+fn a_deleted_conversation_keeps_its_records_and_a_mark_and_is_gone_for_every_reader() {
+    let fake = Fake::start(replying(&["ok", "ok", "ok"]));
+    let env = Env::new("soft-delete", &fake.url(), short());
+    let (kept, _, _) = summary(&env.send("", "first").rest());
+    let (gone, _, _) = summary(&env.send("", "second").rest());
+    let stored = |id: &str| -> Vec<Record> {
+        env.chat
+            .conversations()
+            .unwrap()
+            .into_iter()
+            .find(|(c, _)| c == id)
+            .map(|(_, records)| records)
+            .unwrap_or_default()
+    };
+    let before = stored(&gone);
+    assert!(chat_core::handoff::deleted_at(&before).is_none());
+
+    assert_eq!(
+        env.connect(&format!("chat-delete {gone}")).rest(),
+        vec![json!({ "deleted": 1 })]
+    );
+    // Gone from the list, from `chat-get` and from `chat-send`: it is unknown to each.
+    let list = env.connect("chat-list").rest();
+    let listed: Vec<&str> = list[0]["conversations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["conversation"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, [kept.as_str()]);
+    assert_eq!(
+        env.get(&gone),
+        vec![json!({ "error": "unknown conversation" })]
+    );
+    assert_eq!(
+        reason(&env.send(&gone, "are you there?").rest()),
+        "unknown conversation"
+    );
+    // The records stay as they were, with the mark and the time of the delete after them.
+    let after = stored(&gone);
+    assert_eq!(after[..before.len()], before[..]);
+    assert_eq!(after.len(), before.len() + 2);
+    let deleted_at = chat_core::handoff::deleted_at(&after).unwrap();
+    assert!(deleted_at.ends_with('Z'), "{deleted_at}");
+    // The other conversation is untouched.
+    assert!(chat_core::handoff::deleted_at(&stored(&kept)).is_none());
+    assert!(env.get(&kept).iter().any(|r| r["text"] == "first"));
+    // Deleted again, it is not marked again: the first time stays.
+    assert_eq!(
+        env.connect(&format!("chat-delete {gone}")).rest(),
+        vec![json!({ "deleted": 0 })]
+    );
+    assert_eq!(stored(&gone), after);
+    // `all` marks what is not deleted yet and says how many.
+    assert_eq!(
+        env.connect("chat-delete all").rest(),
+        vec![json!({ "deleted": 1 })]
+    );
+    assert_eq!(
+        env.connect("chat-list").rest(),
+        vec![json!({ "conversations": [] })]
+    );
+    assert_eq!(env.chat.conversations().unwrap().len(), 2);
 }
 
 #[test]
