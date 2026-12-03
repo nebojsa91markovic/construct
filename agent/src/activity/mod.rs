@@ -1151,7 +1151,7 @@ mod tests {
         assert_eq!(task[0].activity, "Meetings");
         assert_eq!(
             upload_task("upload", "email-1")[0].activity,
-            "Communication"
+            "Not classified"
         );
         assert_eq!(upload_task("upload", "chat-1")[0].name, "Uploaded chats");
         assert!(upload_task("upload", "other-1").is_empty());

@@ -160,12 +160,12 @@ mod tests {
         forgotten.prune(|_, _| false);
         assert!(forgotten.has("claude", "s1", "Market analysis"));
         forgotten.add(
-            "Planning",
+            "Roadmap planning",
             (0..=Forgotten::PRUNE_ABOVE).map(|n| ("claude".to_owned(), format!("n{n}"))),
         );
         forgotten.prune(|_, session| session == "s1");
         assert!(forgotten.has("claude", "s1", "Market analysis"));
-        assert!(!forgotten.has("claude", "n7", "Planning"));
+        assert!(!forgotten.has("claude", "n7", "Roadmap planning"));
     }
 
     #[test]

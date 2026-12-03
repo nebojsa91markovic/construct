@@ -1,16 +1,30 @@
 {
-  "category": "Business research",
   "groups": [
     {
       "name": "Identify the opportunity",
       "description": "Understand what change in the market, customer behavior, technology, or business creates an opportunity.",
       "frequency": "Once",
       "activities": [
-        "Market analysis",
-        "Trend identification",
-        "Competitive landscape review",
-        "Industry research",
-        "Emerging technology assessment"
+        {
+          "name": "Market analysis",
+          "definition": "Size, growth and shape of a market. For example: collect market reports; summarise a market's size and growth; compare segments or regions; write the market analysis report or deck."
+        },
+        {
+          "name": "Trend identification",
+          "definition": "What is changing over time. For example: scan news and releases for updates; summarise trends for a product; flag a trend relevant to the roadmap; write the trend report or deck."
+        },
+        {
+          "name": "Competitive landscape review",
+          "definition": "Named competitors compared with us. For example: build a competitor list; explore competitors' features; compare features with ours; collect competitor profiles; update a benchmark table; write the competitor review report or deck."
+        },
+        {
+          "name": "Industry research",
+          "definition": "How an industry works: players, money flows, buying process, rules. For example: collect industry reports and statistics; map the players in an industry; study how customers in an industry buy; read standards and regulations; summarise what the industry requires from the product; write the industry overview report or deck."
+        },
+        {
+          "name": "Emerging technology assessment",
+          "definition": "A new technology, method or platform, not a competitor. For example: read about a new technology; try a new technology, tool or platform; judge its fit for our products; write the technology evaluation report."
+        }
       ]
     },
     {
@@ -18,11 +32,26 @@
       "description": "Determine which problems are worth solving.",
       "frequency": "Once",
       "activities": [
-        "Customer interviews",
-        "Observation and workflow analysis",
-        "Jobs-to-be-done analysis",
-        "Pain point mapping",
-        "Existing solution evaluation"
+        {
+          "name": "Customer interviews",
+          "definition": "The interview cycle with real people. For example: find respondents; schedule interviews; prepare the interview plan; run an interview; write interview minutes; extract pain points from one interview; write the research report or deck."
+        },
+        {
+          "name": "Observation and workflow analysis",
+          "definition": "Watching how people work today. For example: watch a user session or recording; map the current workflow; write the workflow analysis report."
+        },
+        {
+          "name": "Jobs-to-be-done analysis",
+          "definition": "The job a user hires the product for. For example: write job statements from interviews; group jobs by user type; write the jobs-to-be-done report."
+        },
+        {
+          "name": "Pain point mapping",
+          "definition": "Problems across many sources, not one interview. For example: cluster pain points across interviews; rank pains by frequency and impact; write the pain point map."
+        },
+        {
+          "name": "Existing solution evaluation",
+          "definition": "Hands-on with a tool people already use. For example: test an existing tool; describe how users solve the problem today; write the evaluation report."
+        }
       ]
     },
     {
@@ -30,10 +59,22 @@
       "description": "Decide who the product is for.",
       "frequency": "Once",
       "activities": [
-        "Segmentation",
-        "Persona definition",
-        "Customer prioritization",
-        "Buyer vs user analysis"
+        {
+          "name": "Segmentation",
+          "definition": "Splitting the market into groups. For example: define segments; size each segment; write the segmentation report."
+        },
+        {
+          "name": "Persona definition",
+          "definition": "One typical user described. For example: write a persona; update a persona from new interviews."
+        },
+        {
+          "name": "Customer prioritization",
+          "definition": "Choosing which customers or partners first. For example: rank customers or partners for a pilot; pick early adopters; write the prioritisation summary."
+        },
+        {
+          "name": "Buyer vs user analysis",
+          "definition": "Who pays vs who uses. For example: map buyer, user and approver for a customer; write the buyer and user summary."
+        }
       ]
     },
     {
@@ -41,11 +82,26 @@
       "description": "Estimate whether solving the problem matters.",
       "frequency": "Once",
       "activities": [
-        "TAM/SAM/SOM estimation",
-        "Economic analysis",
-        "Business case modeling",
-        "ROI estimation",
-        "Value chain analysis"
+        {
+          "name": "TAM/SAM/SOM estimation",
+          "definition": "Market size numbers. For example: collect market reports and numbers; estimate TAM, SAM and SOM; write the market sizing report or deck."
+        },
+        {
+          "name": "Economic analysis",
+          "definition": "Costs and usage in numbers. For example: analyse usage and cost data; model provider costs; write the cost analysis report."
+        },
+        {
+          "name": "Business case modeling",
+          "definition": "The case for building something. For example: build the business-case financial model in a spreadsheet (costs, revenue, margin, payback); write the business case document or deck."
+        },
+        {
+          "name": "ROI estimation",
+          "definition": "Return for the customer or for us. For example: estimate ROI for a feature or deal; write the ROI summary."
+        },
+        {
+          "name": "Value chain analysis",
+          "definition": "Who adds value at which step. For example: map the value chain of a market; write the value chain report."
+        }
       ]
     },
     {
@@ -53,10 +109,22 @@
       "description": "Evaluate possible approaches without committing.",
       "frequency": "Once",
       "activities": [
-        "Concept generation",
-        "Technical feasibility discussions",
-        "Prototype evaluation",
-        "Alternative analysis"
+        {
+          "name": "Concept generation",
+          "definition": "Ideas, before any epic exists. For example: brainstorm ideas for a product or feature, alone, with the team or with an AI; study an unrelated product for ideas; write the idea list or concept note."
+        },
+        {
+          "name": "Technical feasibility discussions",
+          "definition": "Can it be built, and how. For example: run a technical investigation; discuss an approach with developers; write the feasibility note."
+        },
+        {
+          "name": "Prototype evaluation",
+          "definition": "Building or judging a prototype. For example: build a clickable prototype; build a code prototype; test a prototype with users; write the prototype findings."
+        },
+        {
+          "name": "Alternative analysis",
+          "definition": "Options compared: build, buy, partner. For example: compare build vs buy; review a third-party company or acquisition target; write the options comparison report or deck."
+        }
       ]
     },
     {
@@ -64,10 +132,122 @@
       "description": "Decide why the product should win: the unique differentiators, such as special skills, key people, relationships, ecosystem and channel.",
       "frequency": "Once",
       "activities": [
-        "Differentiation analysis",
-        "Positioning",
-        "Ecosystem assessment",
-        "Pricing and monetization thinking"
+        {
+          "name": "Differentiation analysis",
+          "definition": "Why we win. For example: list our unique strengths; write the differentiation summary."
+        },
+        {
+          "name": "Positioning",
+          "definition": "How we describe ourselves to a market. For example: write a positioning statement."
+        },
+        {
+          "name": "Ecosystem assessment",
+          "definition": "Partners and channels around the product. For example: map partners and channels; assess a partner's fit; write the ecosystem report or deck."
+        },
+        {
+          "name": "Pricing and monetization thinking",
+          "definition": "How it makes money. For example: draft a pricing model; prepare a price quote; write the pricing proposal or deck."
+        }
+      ]
+    },
+    {
+      "name": "Product delivery",
+      "description": "Plan, specify, review and follow up the product's delivery with the team.",
+      "frequency": "Recurring",
+      "activities": [
+        {
+          "name": "Roadmap planning",
+          "definition": "What gets built when. For example: update the roadmap; prioritise epics; estimate capacity; prepare a strategy review; write the roadmap document or deck."
+        },
+        {
+          "name": "Requirements writing",
+          "definition": "Writing what to build. For example: write an epic; write user stories; write acceptance criteria; write an integration scope or statement-of-work feature list; update a story after review."
+        },
+        {
+          "name": "PM review",
+          "definition": "Checking delivered work against requirements. For example: review a story against its criteria; test a feature in the app; write a review comment; review a spec for gaps."
+        },
+        {
+          "name": "Design collaboration and usability review",
+          "definition": "Working on screens with a designer. For example: review mock-ups; write design feedback; check flows, states and edge cases."
+        },
+        {
+          "name": "Sprint routine",
+          "definition": "The team's sprint ceremonies. For example: prepare pre-planning; groom stories; run planning; run a retro; prepare a sprint demo."
+        },
+        {
+          "name": "Delivery follow-up",
+          "definition": "Moving work and action items forward. For example: check ticket status; follow up on blockers; update the action-item list."
+        },
+        {
+          "name": "Release communication",
+          "definition": "Telling users what shipped. For example: write release notes; write a product update for customers."
+        }
+      ]
+    },
+    {
+      "name": "Communication and alignment",
+      "description": "Keep executives, colleagues, customers and partners informed and in agreement.",
+      "frequency": "Recurring",
+      "activities": [
+        {
+          "name": "Status reporting",
+          "definition": "Regular reports on product progress, not research results. For example: build the product progress deck for executives; fill the weekly delivery deck; check the numbers against the tracker; write a status summary."
+        },
+        {
+          "name": "Stakeholder alignment and decisions",
+          "definition": "Getting internal agreement. For example: prepare a decision memo; resolve conflicting inputs; clarify ownership; prepare a cross-product sync."
+        },
+        {
+          "name": "Customer and partner communication",
+          "definition": "Ongoing contact with a customer or partner. For example: write an email to a customer; write an email to a partner; prepare a customer sync; align with a partner on an integration; negotiate statement-of-work wording."
+        },
+        {
+          "name": "Sales and go-to-market support",
+          "definition": "Material that helps sell. For example: personalise demo or sales material; prepare a demo script; answer a customer questionnaire; prepare a pitch."
+        },
+        {
+          "name": "Meetings",
+          "definition": "A meeting with no more specific activity above. For example: attend or run a meeting; write meeting notes; follow up on actions."
+        }
+      ]
+    },
+    {
+      "name": "People and self",
+      "description": "Lead and hire people, and improve one's own way of working.",
+      "frequency": "Recurring",
+      "activities": [
+        {
+          "name": "Team management",
+          "definition": "Leading other PMs. For example: hold a 1:1; coach a PM and write a growth plan; career coaching; run a portfolio review."
+        },
+        {
+          "name": "Hiring",
+          "definition": "Filling an open role. For example: write a job description; screen CVs; interview a candidate."
+        },
+        {
+          "name": "Workflow automation",
+          "definition": "Building AI help for one's own work. For example: build or improve a Claude skill; automate a report; automate a routine task."
+        },
+        {
+          "name": "Learning and development",
+          "definition": "Growing one's own skills. For example: take a course; read to learn."
+        }
+      ]
+    },
+    {
+      "name": "Outside PM work",
+      "description": "Work that is not product management.",
+      "frequency": "Recurring",
+      "activities": [
+        {
+          "name": "Development",
+          "definition": "Writing or fixing code as the main result. For example: write a script; fix a bug; build a tool."
+        },
+        {
+          "name": "Other",
+          "definition": "Work that fits no activity above. For example: travel; admin."
+        }
       ]
     }
   ]

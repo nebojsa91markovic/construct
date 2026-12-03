@@ -632,7 +632,7 @@ mod store {
         workspace
             .write(
                 "findings.json",
-                r#"{"tasks":[{"tool":"claude","session":"shop","name":"The setup's name","activity":"Planning"}]}"#,
+                r#"{"tasks":[{"tool":"claude","session":"shop","name":"The setup's name","activity":"Roadmap planning"}]}"#,
             )
             .unwrap();
         workspace
@@ -923,7 +923,7 @@ mod store {
                     if user.contains("competitors") {
                         r#"[{"name":"Compare the rivals","activity":"Market analysis"}]"#
                     } else {
-                        r#"[{"name":"Plan the weekly review","activity":"Planning"}]"#
+                        r#"[{"name":"Plan the weekly review","activity":"Roadmap planning"}]"#
                     }
                     .to_owned(),
                 )
@@ -992,7 +992,7 @@ mod store {
             "{activities:?}"
         );
         assert!(
-            activities.contains(&"Planning".to_owned()),
+            activities.contains(&"Roadmap planning".to_owned()),
             "{activities:?}"
         );
         let tasks = keys(Grouping::Task).await;

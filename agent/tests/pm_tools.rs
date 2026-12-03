@@ -165,7 +165,7 @@ fn a_text_without_times_makes_the_model_ask() {
     assert!(
         rig.call(UPLOAD, &given)
             .unwrap()
-            .contains("20 min of Communication")
+            .contains("20 min of Not classified")
     );
 }
 

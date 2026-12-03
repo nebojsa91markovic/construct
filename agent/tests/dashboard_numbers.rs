@@ -772,7 +772,7 @@ fn the_time_trackers_widgets_are_counted_by_task_with_what_the_page_adds_up() {
         ),
     ];
     sessions[0].tasks = vec![task("Fix the cart", "Development")];
-    sessions[1].tasks = vec![task("Write the post", "Documentation")];
+    sessions[1].tasks = vec![task("Write the post", "Release communication")];
     let mut document = classic_activity();
     document["payload"]["widgets"] = json!([
         { "id": "spent", "kind": "time_spent", "group_by": "ticket",
@@ -851,7 +851,7 @@ fn each_grouping_of_the_time_tracker_adds_up_to_the_total_with_the_unassigned_ti
     sessions[2].tasks = vec![task("Weekly sync", "Meetings", "", "")];
     // A session of two tasks shares its time between them, and a session with none is one task.
     sessions[3].tasks = vec![
-        task("Write the post", "Documentation", "", ""),
+        task("Write the post", "Release communication", "", ""),
         task("Weekly sync", "Meetings", "", ""),
     ];
     let document = classic_activity();
@@ -992,7 +992,7 @@ fn a_session_of_two_activities_is_two_tasks_that_share_its_time() {
     assert_eq!(answer["session_count"], 1, "{answer}");
     assert!((answer["total_minutes"].as_f64().unwrap() - 40.0).abs() < 1e-9);
     // The common list goes with the tasks, for the activities with no work.
-    assert_eq!(answer["activities"].as_array().unwrap().len(), 27);
+    assert_eq!(answer["activities"].as_array().unwrap().len(), 45);
     assert_eq!(answer["activities"][0]["name"], "Market analysis");
     assert_eq!(answer["activities"][0]["frequency"], "Once");
     // Grouped by activity, each of the two gets half of the time.

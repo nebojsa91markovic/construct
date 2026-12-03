@@ -5,7 +5,9 @@
 //! tools), and keeps the answer in `labels.json` of the workspace, which the feed reads next to
 //! the `findings.json` of the setup. A session the setup labelled is not asked again, and nor is
 //! one the model has answered for: a session is labelled once, as it was when it had been quiet
-//! for [`QUIET_MINUTES`], and a later turn does not ask again.
+//! for [`QUIET_MINUTES`], and a later turn does not ask again. When the list of activities or the
+//! rules of the labels change ([`LIST_VERSION`]), the labels of the last [`DAYS`] days, the setup's
+//! too, are dropped once, and the passes make them again.
 //!
 //! The instruction is the one the setup gives for the labels; the session is an excerpt of the
 //! person's own turns ([`crate::session_files::excerpt`]). A session that ran unattended, with no
@@ -44,6 +46,10 @@ pub const MAX_FAILURES: u32 = 3;
 
 /// How far back the sessions are taken, in days.
 pub const DAYS: i64 = 30;
+/// The version of the list of activities and the rules the labels follow. Change it when they
+/// change: the labels of the last [`DAYS`] days are then made again. A file of the labels with no
+/// version was made under the first.
+pub const LIST_VERSION: u64 = 2;
 /// How long a session is quiet before it is labelled, so it is not labelled half done.
 const QUIET_MINUTES: i64 = 10;
 /// How often a pass runs.
@@ -188,24 +194,7 @@ pub fn read_answer(text: &str, tool: &str, id: &str) -> Option<Vec<Task>> {
         .into_values()
         .flatten()
         .collect();
-    Some(if found.len() <= ONE_PER_ACTIVITY {
-        one_per_activity(found)
-    } else {
-        // A long answer is a long session, with several pieces of work of one activity.
-        found
-    })
-}
-
-/// The answers of up to this many tasks keep one task for each activity.
-const ONE_PER_ACTIVITY: usize = 3;
-
-/// The tasks with the first of each activity; a task with no activity is always kept.
-fn one_per_activity(found: Vec<Task>) -> Vec<Task> {
-    let mut seen = std::collections::HashSet::new();
-    found
-        .into_iter()
-        .filter(|task| task.activity.is_empty() || seen.insert(task.activity.clone()))
-        .collect()
+    Some(found)
 }
 
 /// Whether the person wrote nothing in the session: it ran unattended, or has no turn of theirs.
@@ -233,6 +222,8 @@ type Key = (String, String);
 struct State {
     tasks: Tasks,
     answered: BTreeMap<Key, String>,
+    /// The [`LIST_VERSION`] the labels were made under.
+    list: u64,
 }
 
 impl State {
@@ -256,6 +247,7 @@ impl State {
         Self {
             tasks: tasks::parse(&root),
             answered,
+            list: root.get("list").and_then(Value::as_u64).unwrap_or(1),
         }
     }
 
@@ -292,7 +284,8 @@ impl State {
                     json!({ "tool": tool, "session": session, "last": last })
                 })
                 .collect();
-            let text = json!({ "tasks": entries, "sessions": sessions }).to_string();
+            let text =
+                json!({ "list": self.list, "tasks": entries, "sessions": sessions }).to_string();
             if text.len() <= max || dropped >= order.len() {
                 return text;
             }
@@ -408,10 +401,85 @@ impl Labeller {
         }
     }
 
-    /// What `labels.json` holds, or nothing when it is missing or cannot be read.
+    /// What `labels.json` holds, or nothing when it is missing or cannot be read; nothing is made
+    /// under an earlier list then.
     fn read_state(&self) -> State {
-        let text = self.workspace.read_whole(LABELS_FILE, MAX_BYTES);
-        State::parse(&text.unwrap_or_default())
+        match self.workspace.read_whole(LABELS_FILE, MAX_BYTES) {
+            Ok(text) => State::parse(&text),
+            Err(_) => State {
+                list: LIST_VERSION,
+                ..State::default()
+            },
+        }
+    }
+
+    /// Drops the labels of the sessions of the last [`DAYS`] days that were made under an earlier
+    /// [`LIST_VERSION`], from `labels.json` and from the `tasks` of `findings.json`, so the passes
+    /// ask about them again. A source that is off keeps its labels, since it is not asked again. Answers the sessions dropped, or `None` when a file could not be
+    /// written: the next pass tries again.
+    fn relabel(&mut self, state: &mut State, cutoff: &str) -> Option<BTreeSet<Key>> {
+        let mut recent = BTreeSet::new();
+        for source in TOOLS {
+            if !self.settings.collects(source) {
+                continue;
+            }
+            let Ok(listed) = self.sink.list_sessions(source) else {
+                continue;
+            };
+            recent.extend(
+                listed
+                    .into_iter()
+                    .filter(|info| compare_times(&info.last_time, cutoff).is_ge())
+                    .map(|info| (source.to_owned(), info.session)),
+            );
+        }
+        if !self.drop_setup_tasks(&recent) {
+            return None;
+        }
+        state.tasks.retain(|key, _| !recent.contains(key));
+        state.answered.retain(|key, _| !recent.contains(key));
+        self.answered.retain(|key| !recent.contains(key));
+        state.list = LIST_VERSION;
+        self.workspace
+            .write(LABELS_FILE, &state.text(self.max_bytes, None))
+            .ok()?;
+        if let Some(feed) = &self.feed {
+            feed.findings_changed();
+        }
+        Some(recent)
+    }
+
+    /// Takes the tasks of the `sessions` out of `findings.json` and keeps the rest of it as it is;
+    /// `false` when the file is there and cannot be read or written.
+    fn drop_setup_tasks(&self, sessions: &BTreeSet<Key>) -> bool {
+        let text = match self.workspace.read_whole(FINDINGS_FILE, MAX_BYTES) {
+            Ok(text) => text,
+            Err(Error::NotFound) => return true,
+            Err(_) => return false,
+        };
+        let Ok(mut root) = serde_json::from_str::<Value>(&text) else {
+            return false;
+        };
+        let Some(list) = root.get_mut("tasks").and_then(Value::as_array_mut) else {
+            return true;
+        };
+        let before = list.len();
+        list.retain(|task| {
+            match (
+                task.get("tool").and_then(Value::as_str),
+                task.get("session").and_then(Value::as_str),
+            ) {
+                (Some(tool), Some(session)) => {
+                    !sessions.contains(&(tool.to_owned(), session.to_owned()))
+                }
+                _ => true,
+            }
+        });
+        list.len() == before
+            || self
+                .workspace
+                .write(FINDINGS_FILE, &root.to_string())
+                .is_ok()
     }
 
     /// Whether the session is answered for, or left alone.
@@ -484,10 +552,16 @@ impl Labeller {
         ) else {
             return outcome;
         };
-        let Some(setup) = self.setup_labelled() else {
+        let Some(mut setup) = self.setup_labelled() else {
             return outcome;
         };
         let mut state = self.read_state();
+        if state.list != LIST_VERSION {
+            let Some(dropped) = self.relabel(&mut state, &cutoff) else {
+                return outcome;
+            };
+            setup.retain(|key| !dropped.contains(key));
+        }
         // What the file holds is remembered too, for it may drop it when it is full.
         self.answered.extend(state.answered.keys().cloned());
         let system = system_text();

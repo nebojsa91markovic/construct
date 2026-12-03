@@ -38,21 +38,23 @@ macro_rules! labelling {
 them from the `tool:` and `session:` lines at the top of its file in `history`, never from the file name), `name` (a short name of \
 the task in your own words, three to eight words, never a quote or a copied sentence of a message), `product` (the product it is for, only when the \
 files show it, else leave it out), `epic` and `story` (the epic and the story of a tracker the work belongs to, by the name the files give, only when they show it, else leave them out) and `activity`. `activity` is what the person did and never their role. \
-The file `activities.json` in the workspace folder is the common list of activities, with a description and a \
-target frequency for each group: when the work is one of its activities, write that activity's name exactly. \
-A session that holds several of them gets one object of `tasks` for each activity, with its own `name`, \
-for example one task for the competitors of a market and another for its customers. When you are not sure which activity the work is, or the session shows no clear work, \
+The file `activities.json` in the workspace folder is the common list of activities, in groups with a description and a \
+target frequency, and each activity with a definition and examples of its tasks: write the name of the activity exactly as the list does. \
+A session splits into tasks. A new task starts only when the person works toward a different result or on a different object \
+(another interview, another customer, another deck); a step that only serves the same result is part of its task, not a task of its own \
+(finding screenshots or checking numbers for a deck, saving a file, a test run, a small fix, reading code). \
+Each task has one activity, and one activity can hold several tasks: two interviews are two tasks of the same activity. \
+When you are not sure which activity the work is, or the session shows no clear work, \
 still write its object and add `\"unclear\": true` to it: a task marked unclear is better than a guess, and it still gets the activity you find most likely, \
-so `activity` is never empty. When the work is none of the activities, \
-`activity` is one of `Development`, `Planning`, `Meetings`, `Documentation`, `Communication` or `Hiring`. \
-One task stands for one piece of work the person asked for: never two tasks with the same activity, unless the session says it holds many separate pieces of work. A step on the way \
-(saving a file, a test run, a small fix, reading code) is part of its task, not a task of its own. Most sessions hold one task, a few two or three. \
-Read every activity of the list and take the one whose description fits best, not a broader neighbour. \
-Take an activity of the list only when the person studies a market, customers, users, competitors, a technology, or the value, \
-the price, the concept or the prototype of a product. Splitting work into tasks, following up on tasks and agents, coordinating people and unblocking work are `Planning`; \
-messages, replies and status updates are `Communication`. \
-`Documentation` only when a document was the goal, never for saving a file. \
-Writing, reviewing or debugging code, merge requests, pipelines and setting up the tools for them are `Development`, never an activity of the list. \
+so `activity` is never empty. \
+Read the definition of every activity of the list and take the one that fits best, not a broader neighbour. \
+Writing a report, a document or a deck is a task of the activity it is about: a competitor review deck is `Competitive landscape review`, \
+a market sizing report is `TAM/SAM/SOM estimation`; `Status reporting` is only for regular reports on the product's progress. \
+Epics, user stories and acceptance criteria are `Requirements writing`. A message or an e-mail is the activity of whom it is for and why: \
+a customer or a partner is `Customer and partner communication`, an agreement inside the company is `Stakeholder alignment and decisions`, \
+a regular progress update is `Status reporting`. `Meetings` only when no more specific activity fits the meeting. \
+Code is `Development` only when code is the main result: a code prototype is `Prototype evaluation`, and building AI help or an automation for the person's own work is `Workflow automation`. \
+Work that fits no activity of the list is `Other`. \
 A session about the person's own computer or private matters that belongs to no project is not work and gets no task. "
     };
 }

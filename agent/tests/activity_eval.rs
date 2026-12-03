@@ -1,8 +1,8 @@
 //! The labels of the sessions, judged on labelled cases.
 //!
 //! Each case in `eval/activities.json` is a short account of a session and the activities it
-//! holds: one for each activity of the common list, sessions with two, and work that is none of
-//! them. The model gets the instruction the setup gives for the labels and the list, answers the
+//! holds: one for each activity of the common list, sessions with two, and work that cannot be
+//! told. The model gets the instruction the setup gives for the labels and the list, answers the
 //! `tasks` of the session, and the answer is read as the app reads it. The precision and the
 //! recall are printed for each activity and for all of them together.
 //!
@@ -57,11 +57,11 @@ fn cases() -> Vec<Case> {
 }
 
 #[test]
-fn the_cases_cover_every_activity_a_pair_and_work_that_is_none() {
+fn the_cases_cover_every_activity_and_a_pair() {
     let cases = cases();
     let mut names = BTreeSet::new();
     let mut seen = BTreeSet::new();
-    let (mut pairs, mut none) = (0, 0);
+    let mut pairs = 0;
     for case in &cases {
         assert!(names.insert(case.name.clone()), "{}: twice", case.name);
         assert!(!case.session.is_empty());
@@ -75,14 +75,12 @@ fn the_cases_cover_every_activity_a_pair_and_work_that_is_none() {
             );
             seen.insert(activity.clone());
         }
-        let in_list = |a: &String| common::names().any(|n| n == a);
-        pairs += usize::from(case.expect.iter().filter(|a| in_list(a)).count() >= 2);
-        none += usize::from(!case.unclear && !case.expect.iter().any(in_list));
+        pairs += usize::from(case.expect.len() >= 2);
     }
     for activity in common::names() {
         assert!(seen.contains(activity), "no case for {activity}");
     }
-    assert!(pairs >= 2 && none >= 2);
+    assert!(pairs >= 2);
     assert!(cases.iter().filter(|c| c.unclear).count() >= 2);
 }
 

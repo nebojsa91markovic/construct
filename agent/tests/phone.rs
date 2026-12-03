@@ -2309,7 +2309,7 @@ mod sync {
                 named(
                     "a",
                     "Atlas",
-                    "Planning",
+                    "Roadmap planning",
                     &["2026-11-02T09:00:00Z", "2026-11-02T09:01:00Z"],
                 ),
                 named(
@@ -2341,7 +2341,7 @@ mod sync {
         assert_eq!(tasks.len(), 2);
         let task = tasks.iter().find(|t| t["name"] == "Task a").unwrap();
         assert_eq!(task["product"], "Atlas");
-        assert_eq!(task["activity"], "Planning");
+        assert_eq!(task["activity"], "Roadmap planning");
         assert_eq!(task["ticket"], "No ticket");
         assert_eq!(task["project"], "a");
         let sum: f64 = tasks.iter().map(|t| t["minutes"].as_f64().unwrap()).sum();
@@ -2407,7 +2407,7 @@ mod sync {
                     s.tasks = vec![construct_agent::activity::tasks::Task {
                         name: format!("{i:03} {}", "n".repeat(70)),
                         product: "p".repeat(70),
-                        activity: "Planning".into(),
+                        activity: "Roadmap planning".into(),
                         ..Default::default()
                     }];
                     s

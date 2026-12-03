@@ -1,11 +1,12 @@
 //! The tasks of the Time tracker: what a session was, as the setup session names it.
 //!
-//! A session of several activities has one task for each of them, up to [`MAX_TASKS`].
+//! A session of several pieces of work has one task for each of them, up to [`MAX_TASKS`]; one
+//! activity can hold several tasks.
 //!
 //! A task has a name the setup session gives from the session, a product, and an activity. The
-//! activity is one of the common list the app ships when the work is one of them (for example
-//! market research), and otherwise one of the [`TYPES`]. It follows what the person did and never
-//! their role. The ticket and the project of a task are the ones the session already has.
+//! activity is one of the common list the app ships; any other name is no activity. It follows
+//! what the person did and never their role. The ticket and the project of a task are the ones
+//! the session already has.
 //!
 //! The labels come in `findings.json`, in `tasks`, one entry per session. The setup session writes
 //! them: the instruction in [`crate::chat::setup`] asks for them. A label is unvetted text of a
@@ -21,16 +22,6 @@ use regex::Regex;
 use super::assign::NO_TICKET;
 
 use serde_json::Value;
-
-/// The types of the Time tracker, for the work that is none of the common activities.
-pub const TYPES: [&str; 6] = [
-    "Development",
-    "Planning",
-    "Meetings",
-    "Documentation",
-    "Communication",
-    "Hiring",
-];
 
 /// The activity of the time spent in meetings.
 pub const MEETINGS: &str = "Meetings";
@@ -85,12 +76,11 @@ pub(crate) fn short(text: &str) -> String {
     one_line.chars().take(MAX_NAME).collect()
 }
 
-/// The activity as the list and the types spell it, or empty when it is none of them.
+/// The activity as the list spells it, or empty when it is none of the list.
 #[must_use]
 pub fn activity_of(text: &str) -> String {
     let wanted = text.trim();
     super::common::names()
-        .chain(TYPES.iter().copied())
         .find(|a| a.eq_ignore_ascii_case(wanted))
         .map(str::to_owned)
         .unwrap_or_default()
@@ -248,13 +238,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_setup_instruction_names_the_list_the_types_and_the_tasks() {
+    fn the_setup_instruction_names_the_list_and_the_tasks() {
         let instruction = crate::chat::setup::INSTRUCTION;
         assert!(instruction.contains("`tasks`"));
         assert!(instruction.contains(crate::activity::common::FILE));
-        for activity in TYPES {
-            assert!(instruction.contains(activity), "{activity}");
-        }
+    }
+
+    #[test]
+    fn a_name_of_the_old_types_that_left_the_list_is_no_activity() {
+        assert_eq!(activity_of("development"), "Development");
+        assert_eq!(activity_of("Meetings"), MEETINGS);
+        assert_eq!(activity_of("Planning"), "");
+        assert_eq!(activity_of("Documentation"), "");
+        assert_eq!(activity_of("Communication"), "");
     }
 
     #[test]

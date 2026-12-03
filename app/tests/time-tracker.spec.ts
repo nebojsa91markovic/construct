@@ -173,11 +173,11 @@ const commonList = (
     groups: {
       name: string;
       frequency: string;
-      activities: string[];
+      activities: { name: string }[];
     }[];
   }
 ).groups.flatMap((group) =>
-  group.activities.map((name) => ({
+  group.activities.map(({ name }) => ({
     name,
     group: group.name,
     frequency: group.frequency,

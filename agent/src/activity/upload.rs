@@ -60,8 +60,8 @@ impl Kind {
     #[must_use]
     pub fn activity(self) -> &'static str {
         match self {
-            Self::Transcript => "Meetings",
-            Self::Chat | Self::Email => "Communication",
+            Self::Transcript => super::tasks::MEETINGS,
+            Self::Chat | Self::Email => super::tasks::NO_ACTIVITY,
         }
     }
 

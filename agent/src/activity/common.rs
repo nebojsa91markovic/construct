@@ -1,5 +1,5 @@
-//! The common list of activities, one for every user: the activities of the Time tracker's
-//! business research, in groups. The list is data shipped with the app (`common.json`), as the
+//! The common list of activities, one for every user: the activities of a product manager's work,
+//! in groups, each with a definition. The list is data shipped with the app (`common.json`), as the
 //! default dashboard document is: the agent writes it into the workspace as [`FILE`] at every
 //! start, the setup session reads it there and labels the sessions with the names, and the page
 //! shows each activity with its group and the group's target frequency.
@@ -23,7 +23,15 @@ struct Group {
     name: String,
     /// How often the group's work is expected, as the list writes it.
     frequency: String,
-    activities: Vec<String>,
+    activities: Vec<Activity>,
+}
+
+/// An activity of the list; its definition is for the model that labels the sessions.
+#[derive(Debug, Deserialize)]
+struct Activity {
+    name: String,
+    #[cfg_attr(not(test), allow(dead_code))]
+    definition: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,7 +47,7 @@ static LIST: LazyLock<List> =
 pub fn names() -> impl Iterator<Item = &'static str> {
     LIST.groups
         .iter()
-        .flat_map(|g| g.activities.iter().map(String::as_str))
+        .flat_map(|g| g.activities.iter().map(|a| a.name.as_str()))
 }
 
 /// The list as the answer to the page gives it: one entry for each activity with its group and
@@ -50,9 +58,9 @@ pub fn to_json() -> Value {
         LIST.groups
             .iter()
             .flat_map(|g| {
-                g.activities.iter().map(move |name| {
+                g.activities.iter().map(move |a| {
                     json!({
-                        "name": name,
+                        "name": a.name,
                         "group": g.name,
                         "frequency": g.frequency,
                     })
@@ -77,25 +85,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_list_has_twenty_seven_distinct_activities() {
+    fn the_list_has_forty_five_distinct_activities_each_with_a_definition() {
         let all: Vec<&str> = names().collect();
-        assert_eq!(all.len(), 27);
+        assert_eq!(all.len(), 45);
         let mut sorted = all.clone();
         sorted.sort_by_key(|n| n.to_lowercase());
         sorted.dedup_by_key(|n| n.to_lowercase());
-        assert_eq!(sorted.len(), 27);
+        assert_eq!(sorted.len(), 45);
         assert!(LIST.groups.iter().all(|g| !g.frequency.is_empty()));
+        assert!(
+            LIST.groups
+                .iter()
+                .flat_map(|g| &g.activities)
+                .all(|a| !a.definition.is_empty())
+        );
     }
 
     #[test]
     fn the_page_gets_each_activity_with_its_group_and_frequency() {
         let list = to_json();
         let list = list.as_array().unwrap();
-        assert_eq!(list.len(), 27);
+        assert_eq!(list.len(), 45);
         assert_eq!(list[0]["name"], "Market analysis");
         assert_eq!(list[0]["group"], "Identify the opportunity");
         assert_eq!(list[0]["frequency"], "Once");
         assert!(list[0].get("description").is_none());
+        assert!(list[0].get("definition").is_none());
     }
 
     #[test]

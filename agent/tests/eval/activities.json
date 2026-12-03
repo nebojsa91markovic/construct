@@ -237,49 +237,49 @@
     ]
   },
   {
-    "name": "none-bugfix",
+    "name": "development-bugfix",
     "session": "Fixed a crash in the login screen on iOS: read the stack trace, changed the token refresh and ran the unit tests until they passed.",
     "expect": [
       "Development"
     ]
   },
   {
-    "name": "none-refactor",
+    "name": "development-refactor",
     "session": "Split a four-thousand-line module into smaller files, moved the tests with it and made the build pass again.",
     "expect": [
       "Development"
     ]
   },
   {
-    "name": "none-planning",
+    "name": "sprint-routine",
     "session": "Planned the sprint: sorted the backlog by priority, estimated five stories and wrote the goal of the sprint.",
     "expect": [
-      "Planning"
+      "Sprint routine"
     ]
   },
   {
-    "name": "none-docs",
-    "session": "Wrote the README of the sync service: how to run it, the settings and an example of a request.",
+    "name": "release-communication",
+    "session": "Wrote the release notes of version 3.2 of the reading app: the new offline mode and two fixed bugs, and turned them into a short product update e-mail for the school customers.",
     "expect": [
-      "Documentation"
+      "Release communication"
     ]
   },
   {
-    "name": "none-meeting",
+    "name": "meetings",
     "session": "Prepared the agenda and the notes template for the weekly team meeting and wrote the action items after it.",
     "expect": [
       "Meetings"
     ]
   },
   {
-    "name": "none-communication",
-    "session": "Drafted a reply to a customer who asked when the export feature ships and a short update to the team channel.",
+    "name": "customer-partner-communication",
+    "session": "Drafted a reply to a customer who asked when the export feature ships, then a second e-mail to the same customer with a workaround until then.",
     "expect": [
-      "Communication"
+      "Customer and partner communication"
     ]
   },
   {
-    "name": "none-hiring",
+    "name": "hiring",
     "session": "Screened five CVs for the Android developer role and wrote questions for the technical interview.",
     "expect": [
       "Hiring"
@@ -314,5 +314,89 @@
     "session": "Typed one line asking whether the previous answer was right and got a yes.",
     "expect": [],
     "unclear": true
+  },
+  {
+    "name": "roadmap-planning",
+    "session": "Reworked the roadmap for the next two quarters: moved the offline mode epic to Q3, ranked the remaining epics by value and checked them against the team's capacity.",
+    "expect": [
+      "Roadmap planning"
+    ]
+  },
+  {
+    "name": "requirements-writing",
+    "session": "Wrote the epic for parent accounts, split it into six user stories with acceptance criteria, and updated one story after the developers asked about the sign-in.",
+    "expect": [
+      "Requirements writing"
+    ]
+  },
+  {
+    "name": "pm-review",
+    "session": "Went through the three stories the team marked done: tried each feature in the app against its acceptance criteria and wrote a review comment where the behaviour differed.",
+    "expect": [
+      "PM review"
+    ]
+  },
+  {
+    "name": "design-collaboration",
+    "session": "Reviewed the designer's new mock-ups of the checkout: went through the empty, error and loading states and wrote feedback on two edge cases the screens missed.",
+    "expect": [
+      "Design collaboration and usability review"
+    ]
+  },
+  {
+    "name": "delivery-follow-up",
+    "session": "Checked the status of the tickets that block the release, asked the owners of the two blocked ones what they wait for, and updated the action-item list from last week's sync.",
+    "expect": [
+      "Delivery follow-up"
+    ]
+  },
+  {
+    "name": "status-reporting",
+    "session": "Filled in the weekly delivery deck for the executives: the progress of each epic, the numbers checked against the tracker, and the risks for next week.",
+    "expect": [
+      "Status reporting"
+    ]
+  },
+  {
+    "name": "stakeholder-alignment",
+    "session": "Wrote a decision memo on whether the sync team or the app team owns the offline mode, with both positions and their costs, so the heads of product can decide.",
+    "expect": [
+      "Stakeholder alignment and decisions"
+    ]
+  },
+  {
+    "name": "sales-support",
+    "session": "Prepared a demo script for the sales call with a chain of language schools and adapted the pitch deck to their use case and their numbers.",
+    "expect": [
+      "Sales and go-to-market support"
+    ]
+  },
+  {
+    "name": "team-management",
+    "session": "Prepared the 1:1 with a junior PM of the team: went through the last quarter and wrote a growth plan with three goals for the next one.",
+    "expect": [
+      "Team management"
+    ]
+  },
+  {
+    "name": "workflow-automation",
+    "session": "Built a Claude skill that collects the week's closed tickets and drafts the status summary, and tuned its prompt until the draft was usable.",
+    "expect": [
+      "Workflow automation"
+    ]
+  },
+  {
+    "name": "learning-development",
+    "session": "Worked through two lessons of an online course on SQL for product analytics, did the exercises and asked the assistant to explain window functions.",
+    "expect": [
+      "Learning and development"
+    ]
+  },
+  {
+    "name": "other",
+    "session": "Booked the flights and the hotel for the team offsite in Berlin and filled in the travel expense form.",
+    "expect": [
+      "Other"
+    ]
   }
 ]
