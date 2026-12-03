@@ -384,9 +384,9 @@ pub(crate) fn excerpt(tool: &str, session: &str, records: &[Record], max: usize)
     if long {
         let _ = write!(
             out,
-            "\nThis session ran over hours or days with {} turns of the person: it holds many \
-             separate pieces of work. Give one task for each distinct piece of work you can see \
-             (usually 4 to 8), each with its own activity.\n",
+            "\nThis session ran over hours or days with {} turns of the person: it can hold \
+             several separate pieces of work. Give one task for each distinct result or object \
+             you can see; several tasks can have the same activity.\n",
             typed.len()
         );
     }
@@ -412,7 +412,6 @@ static NOT_OWN: LazyLock<Regex> = LazyLock::new(|| {
         "bash-stderr",
         "command-name",
         "command-message",
-        "command-args",
         "local-command-stdout",
     ];
     // The pattern has no back-reference, so each tag has its own branch. A block that is never
@@ -425,9 +424,17 @@ static NOT_OWN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!("(?s){}", branches.join("|"))).expect("a constant pattern")
 });
 
+/// The text a person typed after a slash command: their own words, without the tags around them.
+#[allow(clippy::expect_used)] // The pattern is a constant, so a failure is a bug found by the tests.
+static COMMAND_ARGS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?s)<command-args(?:\s[^>]*)?>(.*?)(?:</command-args>|\z)")
+        .expect("a constant pattern")
+});
+
 /// A turn of the person without what they pasted or ran.
 fn own_words(text: &str) -> String {
-    NOT_OWN.replace_all(text, " ").trim().to_owned()
+    let typed = COMMAND_ARGS.replace_all(text, " $1 ");
+    NOT_OWN.replace_all(&typed, " ").trim().to_owned()
 }
 
 fn one_line(text: &str) -> String {
@@ -689,6 +696,21 @@ mod tests {
     }
 
     #[test]
+    fn the_text_after_a_slash_command_is_the_persons_own() {
+        let records = [turn(
+            "s",
+            "2026-11-10T09:00:00Z",
+            Role::User,
+            "/w",
+            "<command-message>pm-prepare-requirements</command-message>\n<command-name>/pm-prepare-requirements</command-name>\n<command-args>Draft the epic <pasted_content>a log</pasted_content></command-args>",
+        )];
+        let out = excerpt("claude-code", "s", &records, 10_000).unwrap();
+        let turns: Vec<&str> = out.lines().filter(|l| l.starts_with('[')).collect();
+        assert_eq!(turns.len(), 1, "{out}");
+        assert!(turns[0].ends_with("] user: Draft the epic"), "{out}");
+    }
+
+    #[test]
     fn a_long_session_keeps_more_shorter_turns_and_says_how_long_it_is() {
         let records: Vec<Record> = (0..40)
             .map(|i| {
@@ -703,6 +725,7 @@ mod tests {
             .collect();
         let out = excerpt("claude-code", "s", &records, 20_000).unwrap();
         assert!(out.contains("with 40 turns of the person"), "{out}");
+        assert!(!out.contains("its own activity"), "{out}");
         let turns: Vec<&str> = out.lines().filter(|l| l.contains("] user: ")).collect();
         assert_eq!(turns.len(), 40);
         for line in &turns {

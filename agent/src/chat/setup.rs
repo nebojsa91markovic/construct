@@ -43,6 +43,9 @@ target frequency, and each activity with a definition and examples of its tasks:
 A session splits into tasks. A new task starts only when the person works toward a different result or on a different object \
 (another interview, another customer, another deck); a step that only serves the same result is part of its task, not a task of its own \
 (finding screenshots or checking numbers for a deck, saving a file, a test run, a small fix, reading code). \
+Material made for the same result belongs to that task too: a job ad and the interview questions for the role are one task, \
+an interview guide and its list of questions are one task. \
+A passing remark inside other work, about timing, priority or what comes later, is not a task of its own and not `Roadmap planning`. \
 Each task has one activity, and one activity can hold several tasks: two interviews are two tasks of the same activity. \
 When you are not sure which activity the work is, or the session shows no clear work, \
 still write its object and add `\"unclear\": true` to it: a task marked unclear is better than a guess, and it still gets the activity you find most likely, \
