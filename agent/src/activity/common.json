@@ -15,7 +15,7 @@
         },
         {
           "name": "Competitive landscape review",
-          "definition": "Named competitors compared with us. For example: build a competitor list; explore competitors' features; compare features with ours; collect competitor profiles; update a benchmark table; write the competitor review report or deck."
+          "definition": "Named competitors compared with us: who they are, what they offer and how they compare. What sets us apart and why we win is Differentiation analysis. For example: build a competitor list; explore competitors' features; compare features with ours; collect competitor profiles; update a benchmark table; write the competitor review report or deck."
         },
         {
           "name": "Industry research",
@@ -34,7 +34,7 @@
       "activities": [
         {
           "name": "Customer interviews",
-          "definition": "The interview cycle with real people. For example: find respondents; schedule interviews; prepare the interview plan; run an interview; write interview minutes; extract pain points from one interview; write the research report or deck."
+          "definition": "The interview cycle with real people: finding, preparing, running and writing up interviews. Analysing many interviews for the jobs behind them is Jobs-to-be-done analysis; clustering their problems is Pain point mapping. For example: find respondents; schedule interviews; prepare the interview plan; run an interview; write interview minutes; extract pain points from one interview; write the research report or deck."
         },
         {
           "name": "Observation and workflow analysis",
@@ -42,15 +42,15 @@
         },
         {
           "name": "Jobs-to-be-done analysis",
-          "definition": "The job a user hires the product for. For example: write job statements from interviews; group jobs by user type; write the jobs-to-be-done report."
+          "definition": "The job a user hires the product for: why people start using, switch to or leave a product, and the situations and triggers behind it, from interviews, reviews or other sources. Running the interviews is Customer interviews; collecting problems is Pain point mapping. For example: write job statements from interviews; group jobs by user type; write the jobs-to-be-done report."
         },
         {
           "name": "Pain point mapping",
-          "definition": "Problems across many sources, not one interview. For example: cluster pain points across interviews; rank pains by frequency and impact; write the pain point map."
+          "definition": "Problems across many sources, not one interview: what goes wrong for users and how often. Why people use or switch to a product is Jobs-to-be-done analysis; how they solve a problem today is Existing solution evaluation. For example: cluster pain points across interviews; rank pains by frequency and impact; write the pain point map."
         },
         {
           "name": "Existing solution evaluation",
-          "definition": "Hands-on with a tool people already use. For example: test an existing tool; describe how users solve the problem today; write the evaluation report."
+          "definition": "How people solve the problem today without our product: testing a tool they use, or describing their workarounds (spreadsheets, chat, paper). The problems themselves are Pain point mapping. For example: test an existing tool; describe how users solve the problem today; write the evaluation report."
         }
       ]
     },
@@ -69,7 +69,7 @@
         },
         {
           "name": "Customer prioritization",
-          "definition": "Choosing which customers or partners first. For example: rank customers or partners for a pilot; pick early adopters; write the prioritisation summary."
+          "definition": "Choosing which customers, partners or customer requests come first, ranked by their value (revenue, urgency, fit). Ranking a roadmap by the customers who ask for it is this, not Roadmap planning. For example: rank customers or partners for a pilot; pick early adopters; write the prioritisation summary."
         },
         {
           "name": "Buyer vs user analysis",
@@ -92,11 +92,11 @@
         },
         {
           "name": "Business case modeling",
-          "definition": "The case for building something. For example: build the business-case financial model in a spreadsheet (costs, revenue, margin, payback); write the business case document or deck."
+          "definition": "The full case for building a product or a large initiative: costs, revenue, margin and payback together, to decide whether to build it. The payback of one feature, deal or market entry alone is ROI estimation. For example: build the business-case financial model in a spreadsheet (costs, revenue, margin, payback); write the business case document or deck."
         },
         {
           "name": "ROI estimation",
-          "definition": "Return for the customer or for us. For example: estimate ROI for a feature or deal; write the ROI summary."
+          "definition": "The return of one feature, deal or step, such as entering a market, for the customer or for us: payback time, savings, return on a cost. The full case for building a product is Business case modeling. For example: estimate ROI for a feature or deal; write the ROI summary."
         },
         {
           "name": "Value chain analysis",
@@ -134,7 +134,7 @@
       "activities": [
         {
           "name": "Differentiation analysis",
-          "definition": "Why we win. For example: list our unique strengths; write the differentiation summary."
+          "definition": "Why we win: what sets us apart from competitors, tied to our strengths or to deals won and lost. Describing the competitors themselves is Competitive landscape review. For example: list our unique strengths; write the differentiation summary."
         },
         {
           "name": "Positioning",
@@ -157,7 +157,7 @@
       "activities": [
         {
           "name": "Roadmap planning",
-          "definition": "What gets built when. For example: update the roadmap; prioritise epics; estimate capacity; prepare a strategy review; write the roadmap document or deck."
+          "definition": "What gets built when: the order and timing of epics and releases, capacity and dependencies. Ranking by customer value is Customer prioritization. For example: update the roadmap; prioritise epics; estimate capacity; prepare a strategy review; write the roadmap document or deck."
         },
         {
           "name": "Requirements writing",
