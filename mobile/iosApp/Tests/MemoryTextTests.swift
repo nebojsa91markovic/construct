@@ -100,14 +100,14 @@ final class ThingPageTextTests: XCTestCase {
     func testAnOpenItemIsMarkedByItsDueDay() {
         XCTAssertEqual(
             ThingPageText.mark(item(due: "2026-01-08", tone: .overdue, days: -2), todayYear: 2026),
-            "Overdue, was due 8 Jan"
+            "Overdue · was due 8 Jan"
         )
         XCTAssertEqual(
             ThingPageText.mark(item(due: "2025-12-30", tone: .overdue, days: -11), todayYear: 2026),
-            "Overdue, was due 30 Dec 2025"
+            "Overdue · was due 30 Dec 2025"
         )
         XCTAssertEqual(ThingPageText.mark(item(due: "2026-01-12", tone: .soon, days: 2), todayYear: 2026),
-                       "Due in 2 days, 12 Jan")
+                       "Due in 2 days · 12 Jan")
     }
 
     func testTheCountsOfWhatIsOverdueAndSoon() {
