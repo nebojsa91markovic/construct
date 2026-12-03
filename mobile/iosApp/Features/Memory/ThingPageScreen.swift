@@ -67,7 +67,7 @@ struct ThingPageScreen: View {
         if !page.decisions.isEmpty {
             ThingSection(title: "Decisions") {
                 ForEach(page.decisions, id: \.id) {
-                    ThingLine(label: MemoryText.day($0.date, withYear: false), value: $0.text)
+                    ThingLine(label: MemoryText.day($0.date, withYear: true), value: $0.text)
                 }
             }
         }
@@ -92,7 +92,10 @@ struct ThingPageScreen: View {
     @ViewBuilder private var people: some View {
         if !page.working.isEmpty {
             ThingSection(title: "Who is working on what") {
-                ForEach(page.working, id: \.id) { ThingLink(name: $0.name, detail: $0.what, id: $0.id, open: open) }
+                // A person can work on a thing through more than one link, so the rows are keyed by position.
+                ForEach(Array(page.working.enumerated()), id: \.offset) { _, person in
+                    ThingLink(name: person.name, detail: person.what, id: person.id, open: open)
+                }
             }
         }
         if !page.related.isEmpty {

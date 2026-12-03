@@ -126,7 +126,7 @@ struct MemoryContent: View {
             message(MemoryText.noMatch(state.search))
         } else {
             List(state.rows, id: \.id) { row in
-                Button { actions.open(row.id) } label: { MemoryRowView(row: row) }
+                Button { actions.open(row.id) } label: { MemoryRowView(row: row).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .listRowBackground(ConstructTheme.color(.surface))
             }
